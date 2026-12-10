@@ -43,14 +43,22 @@ async function fetchProfile(authUser) {
 }
 
 const auth = {
+  // getSession() reads the session supabase-js already keeps in
+  // localStorage and auto-refreshes (persistSession/autoRefreshToken in
+  // supabaseClient.js) — no network round trip. We used to call
+  // getUser() here instead, which re-validates against the Auth server
+  // on every check; any transient failure there (flaky wifi, a tab
+  // waking from sleep, a slow connection) threw and logged the user out
+  // client-side even though their saved session was still perfectly
+  // valid — the "tengo que loguearme todo el tiempo" bug.
   async me() {
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data?.user) {
+    const { data, error } = await supabase.auth.getSession();
+    if (error || !data?.session?.user) {
       const err = new Error('Not authenticated');
       err.status = 401;
       throw err;
     }
-    return fetchProfile(data.user);
+    return fetchProfile(data.session.user);
   },
 
   async loginViaEmailPassword(email, password) {
