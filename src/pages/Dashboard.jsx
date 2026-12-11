@@ -33,8 +33,12 @@ import { cn } from '@/lib/utils';
 // — no inventado — salvo "Por cobrar", que es una foto del saldo actual,
 // no un flujo en el tiempo, así que no lleva sparkline.
 const STAT_DEFS = [
-  { key: 'revenue', label: 'Ingresos', icon: TrendingUpIcon, accent: '#465BE8',
-    get: (stats, amount, navigate) => ({ value: amount(stats.revenue), variation: variation(stats.revenue, stats.prevRevenue), sparkline: stats.revenueSpark, onClick: () => navigate('/ventas') }) },
+  // No "Ingresos" acá: el valor ya se ve grande en el gráfico de Ingresos
+  // de abajo — repetirlo en una stat card de arriba era el mismo número dos
+  // veces. Ticket promedio es un dato que hoy no aparece en ningún KPI
+  // compacto y complementa a "Ventas realizadas" de al lado.
+  { key: 'avgTicket', label: 'Ticket promedio', icon: Receipt, accent: '#465BE8',
+    get: (stats, amount, navigate) => ({ value: amount(stats.avgTicket), onClick: () => navigate('/ventas') }) },
   { key: 'sales', label: 'Ventas realizadas', icon: ShoppingCart, accent: '#22c55e',
     get: (stats, amount, navigate) => ({ value: stats.salesCount, variation: variation(stats.salesCount, stats.prevSalesCount), sparkline: stats.salesSpark, onClick: () => navigate('/ventas') }) },
   { key: 'newClients', label: 'Nuevos clientes', icon: UserPlus, accent: '#8b5cf6',
@@ -154,7 +158,6 @@ export default function Dashboard() {
 
     const periodSales = fSales.filter(s => s.status !== 'Cancelada' && inPeriod(s.date, period));
     const revenue = periodSales.reduce((s, x) => s + (Number(x.total_amount) || 0), 0);
-    const prevRevenue = previousPeriodAmount(fSales.filter(s => s.status !== 'Cancelada'), 'date', 'total_amount', period);
     const salesCount = periodSales.length;
     const prevSalesCount = previousPeriodAmount(fSales.filter(s => s.status !== 'Cancelada'), 'date', '1', period);
     const periodLeads = fLeads.filter(l => inPeriod(l.created_date, period));
@@ -169,7 +172,6 @@ export default function Dashboard() {
     // to 1d/7d/30d/etc.), same as the little sparkline on a bank app's
     // home screen.
     const notCancelledAll = fSales.filter(s => s.status !== 'Cancelada');
-    const revenueSpark = buildTrailingValues(notCancelledAll, 'date', s => Number(s.total_amount) || 0);
     // Cumulative, not per-day: a 14-day run of mostly-0/1 daily counts reads
     // as noise on a sparkline, not a trend. The running total over the same
     // real data is still honest and reads as actual progress.
@@ -320,8 +322,8 @@ export default function Dashboard() {
     const totalProductsCount = fProducts.filter(p => p.is_active !== false).length;
 
     return {
-      revenue, prevRevenue, salesCount, prevSalesCount, leadsCount, prevLeadsCount, avgTicket,
-      newClientsCount, prevNewClientsCount, revenueSpark, salesSpark, newClientsSpark,
+      revenue, salesCount, prevSalesCount, leadsCount, prevLeadsCount, avgTicket,
+      newClientsCount, prevNewClientsCount, salesSpark, newClientsSpark,
       collected, collectedTotal, pending, overdue, inPipeline, funnel, upcomingMeetings, pendingActivities, topClients,
       commerceBreakdown, branchBreakdown, visibleBranches, sellerBreakdown, topSeller, conversionRate, followUpsCount, monthlyGoal, monthlyGoalIsEstimated, monthRevenue, fSales,
       topProduct, recentSales, totalProductsCount, staleClients, funnelRecommendation, channelSales,
@@ -509,13 +511,15 @@ export default function Dashboard() {
         </>
       ) : (
         <>
-          <div className="mb-4">{renderStats(['revenue', 'sales', 'newClients', 'pending'])}</div>
+          <div className="mb-4">{renderStats(['avgTicket', 'sales', 'newClients', 'pending'])}</div>
 
           {/* La columna derecha apila dos tarjetas cortas (dona + actividad)
               en vez de estirar una sola para igualar la altura del gráfico
-              de Ingresos — así no queda ninguna tarjeta con aire de sobra
-              adentro, y las alturas terminan pareja "solas". */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 items-start gap-3 mb-4">
+              de Ingresos. La columna se estira a la altura del gráfico
+              (items-stretch) para que el borde inferior quede alineado, pero
+              el espacio de sobra se reparte como separación entre las dos
+              tarjetas (justify-between) en vez de aire adentro de cada una. */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 items-stretch gap-3 mb-4">
             <div className="lg:col-span-2 flex flex-col gap-3">
               <IncomeReportCard
                 sales={stats.fSales}
@@ -528,7 +532,7 @@ export default function Dashboard() {
                 onToggleChart={toggleIncomeChart}
               />
             </div>
-            <div className="flex flex-col gap-3">
+            <div className="h-full flex flex-col justify-between gap-3">
               <SalesByEntityChart sales={stats.fSales} currency={currency} />
               {activityCard}
             </div>
