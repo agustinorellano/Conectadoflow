@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as XLSX from 'xlsx';
-import { UserPlus, Search, MoreVertical, ArrowRight, Phone, Mail, Building2, Filter, Upload, FileDown, AlertTriangle, Trash2, Users, PhoneCall, UserCheck, CheckCircle2 } from 'lucide-react';
+import { UserPlus, Search, MoreVertical, ArrowRight, Phone, Mail, Building2, Filter, Upload, FileDown, AlertTriangle, Trash2, Users, PhoneCall, UserCheck, CheckCircle2, LayoutGrid, Rows3, Clock } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
@@ -50,6 +50,7 @@ export default function Leads() {
   const { definitions: customDefs } = useCustomFieldDefinitions('Lead');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [viewMode, setViewMode] = useState('rows');
   const [showForm, setShowForm] = useState(false);
   const [convertLead, setConvertLead] = useState(null);
   const [duplicateLead, setDuplicateLead] = useState(null);
@@ -132,6 +133,14 @@ export default function Leads() {
             <FilterChip key={s} active={statusFilter === s} onClick={() => setStatusFilter(s)}>{s}</FilterChip>
           ))}
         </div>
+        <div className="flex items-center gap-1 p-1 bg-secondary/60 rounded-xl w-fit shrink-0">
+          <button onClick={() => setViewMode('cards')} className={cn('px-3 h-9 rounded-lg flex items-center gap-1.5 text-xs font-medium transition-colors', viewMode === 'cards' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+            <LayoutGrid className="w-3.5 h-3.5" /> Tarjetas
+          </button>
+          <button onClick={() => setViewMode('rows')} className={cn('px-3 h-9 rounded-lg flex items-center gap-1.5 text-xs font-medium transition-colors', viewMode === 'rows' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+            <Rows3 className="w-3.5 h-3.5" /> Filas
+          </button>
+        </div>
       </div>
 
       {loading ? (
@@ -139,7 +148,7 @@ export default function Leads() {
       ) : filtered.length === 0 ? (
         <EmptyState icon={UserPlus} title="Sin leads" subtitle="Creá tu primer lead para empezar a gestionar tu pipeline comercial."
           action={<button onClick={() => setShowForm(true)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-medium"><UserPlus className="w-4 h-4" /> Nuevo lead</button>} />
-      ) : (
+      ) : viewMode === 'cards' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
           <AnimatePresence>
             {filtered.map(l => {
@@ -190,6 +199,55 @@ export default function Leads() {
                   </div>
                 </div>
               </motion.div>
+              );
+            })}
+          </AnimatePresence>
+        </div>
+      ) : (
+        <div className="bg-card rounded-2xl border border-border card-shadow overflow-hidden">
+          <AnimatePresence>
+            {filtered.map((l, i) => {
+              const dup = findDuplicateClient(l, clients);
+              const potential = POTENTIAL_LEVELS.find(p => p.value === l.potential_value);
+              return (
+                <motion.div key={l.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                  className={cn('flex items-center gap-3 p-3 sm:p-4 hover:bg-accent/50 transition-colors', i !== filtered.length - 1 && 'border-b border-border', dup && 'bg-destructive/5')}>
+                  <div className="relative shrink-0">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-violet-600 text-white flex items-center justify-center font-semibold text-sm">
+                      {(l.first_name || '?').charAt(0)}
+                    </div>
+                    {dup && (
+                      <button onClick={() => setDuplicateLead(l)} title="Dato duplicado"
+                        className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-destructive ring-2 ring-card animate-pulse hover:scale-110 transition-transform" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{l.first_name} {l.last_name}</p>
+                    {dup ? (
+                      <button onClick={() => setDuplicateLead(l)} className="text-[11px] font-medium text-destructive hover:underline">Dato duplicado</button>
+                    ) : (
+                      <p className="text-xs text-muted-foreground truncate">{l.company || l.interest || l.email || l.phone || '—'}</p>
+                    )}
+                  </div>
+                  <div className="text-right shrink-0 hidden lg:block w-[104px]">
+                    <p className="text-xs text-muted-foreground flex items-center gap-1 justify-end"><Clock className="w-3 h-3" /> {l.source || '—'}</p>
+                    <p className="text-xs font-medium">{timeAgo(l.created_date)}</p>
+                  </div>
+                  <div className="shrink-0 hidden sm:block w-[90px]">
+                    {potential ? <Badge variant={potential.variant} dot>{l.potential_value}</Badge> : <p className="text-xs text-muted-foreground">Sin valor</p>}
+                  </div>
+                  <div className="shrink-0 hidden md:block w-[100px]">
+                    <Badge variant={statusVariant(l.status)} dot>{l.status}</Badge>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {l.phone && <WhatsAppButton phone={l.phone} client={{ name: `${l.first_name} ${l.last_name}` }} stage={l.status} compact />}
+                    {l.status !== 'Convertido' && (
+                      <button onClick={() => setConvertLead(l)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-xs font-medium hover:bg-primary/20 transition-colors whitespace-nowrap">
+                        Convertir <ArrowRight className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </motion.div>
               );
             })}
           </AnimatePresence>
