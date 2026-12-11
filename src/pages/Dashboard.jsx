@@ -430,7 +430,14 @@ export default function Dashboard() {
         </StyledSelect>
         <StatsPicker selected={statKeys} onToggle={toggleStat} />
       </div>
-      <div className={statShape === 'circle' ? 'grid grid-cols-3 gap-2 justify-items-center' : 'grid grid-cols-3 gap-3'}>
+      {/* auto-fit + minmax instead of a fixed grid-cols-3: in the admin/
+          gerente layout this row sits in the narrow side column (not the
+          full page width), and a fixed 3-up grid squeezed each card so
+          tight the label and value truncated mid-word. This wraps to 2 or
+          1 per row on its own once there isn't room for 3, at any width. */}
+      <div className={statShape === 'circle'
+        ? 'grid gap-2 justify-items-center [grid-template-columns:repeat(auto-fit,minmax(80px,1fr))]'
+        : 'grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(108px,1fr))]'}>
         {statKeys.map(key => {
           const def = STAT_DEFS.find(s => s.key === key);
           if (!def) return null;
