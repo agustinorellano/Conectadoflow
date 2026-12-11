@@ -1,32 +1,40 @@
 import React, { useState, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Receipt, Plus, Pencil, Trash2, TrendingUp, TrendingDown, Wallet, Repeat, Power, PowerOff, CalendarClock } from 'lucide-react';
+import {
+  Receipt, Plus, Pencil, Trash2, TrendingUp, TrendingDown, Wallet, Repeat, Power, PowerOff, CalendarClock,
+  Home, Zap, Users, Package, Tag, ChevronDown, ListFilter, Info,
+} from 'lucide-react';
 import { useData } from '@/lib/DataContext';
 import { base44 } from '@/api/base44Client';
 import { useEntityList, useEntityMutations } from '@/lib/useEntityQuery';
 import { useCurrencyRates } from '@/lib/useCurrencyRates';
 import { convertAmount } from '@/lib/currencyRates';
+import { buildTrailingValues } from '@/lib/salesSeries';
 import EmptyState from '@/components/EmptyState';
 import KpiCard from '@/components/KpiCard';
+import Badge from '@/components/Badge';
 import Modal from '@/components/Modal';
-import { formatCurrency, formatDate, inPeriod } from '@/lib/flowUtils';
+import { StyledSelect } from '@/components/ui/styled-select';
+import { formatCurrency, formatDate, inPeriod, previousPeriodAmount, variation } from '@/lib/flowUtils';
 import { cn } from '@/lib/utils';
 
 const EXPENSE_CATEGORIES = [
-  { value: 'Alquiler', chip: 'bg-destructive/10 text-destructive border-destructive/30', color: 'hsl(var(--destructive))' },
-  { value: 'Luz', chip: 'bg-warning/15 text-warning border-warning/30', color: 'hsl(var(--warning))' },
-  { value: 'Personal', chip: 'bg-primary/10 text-primary border-primary/30', color: 'hsl(var(--primary))' },
-  { value: 'Insumos', chip: 'bg-success/15 text-success border-success/30', color: 'hsl(var(--success))' },
+  { value: 'Alquiler', chip: 'bg-destructive/10 text-destructive border-destructive/30', color: 'hsl(var(--destructive))', icon: Home },
+  { value: 'Luz', chip: 'bg-warning/15 text-warning border-warning/30', color: 'hsl(var(--warning))', icon: Zap },
+  { value: 'Personal', chip: 'bg-primary/10 text-primary border-primary/30', color: 'hsl(var(--primary))', icon: Users },
+  { value: 'Insumos', chip: 'bg-success/15 text-success border-success/30', color: 'hsl(var(--success))', icon: Package },
 ];
 const CUSTOM_CHIP = 'bg-secondary text-foreground border-border';
 const CUSTOM_COLOR = 'hsl(var(--muted-foreground))';
-const categoryStyle = (cat) => EXPENSE_CATEGORIES.find(c => c.value === cat) || { chip: CUSTOM_CHIP, color: CUSTOM_COLOR };
+const categoryStyle = (cat) => EXPENSE_CATEGORIES.find(c => c.value === cat) || { chip: CUSTOM_CHIP, color: CUSTOM_COLOR, icon: Tag };
 
 const PERIOD_OPTIONS = [
   { value: 'month', label: 'Este mes' },
   { value: 'year', label: 'Este año' },
   { value: 'all', label: 'Todo' },
 ];
+
+const STATUS_OPTIONS = ['Pagado', 'Pendiente'];
 
 // Compartido entre el form de gasto puntual y el de gasto recurrente.
 function CategoryPicker({ category, onCategory, customCategory, onCustomCategory }) {
@@ -52,6 +60,58 @@ function CategoryPicker({ category, onCategory, customCategory, onCustomCategory
         <input value={customCategory} onChange={e => onCustomCategory(e.target.value)} placeholder="Nombre de la categoría"
           className="w-full px-3.5 py-2.5 rounded-xl border border-input bg-background text-sm outline-none focus:ring-2 focus:ring-primary/30" />
       )}
+    </div>
+  );
+}
+
+// Mismo picker de pills que la categoría, para el estado de pago — Pagado
+// por default porque hasta ahora todo gasto cargado se asumía ya pagado.
+function StatusPicker({ status, onStatus }) {
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-medium text-muted-foreground">Estado</p>
+      <div className="flex gap-1.5">
+        {STATUS_OPTIONS.map(s => (
+          <button key={s} type="button" onClick={() => onStatus(s)}
+            className={cn('px-3 py-1.5 rounded-full text-xs font-medium border transition-opacity',
+              s === 'Pagado' ? 'bg-success/15 text-success border-success/30' : 'bg-warning/15 text-warning border-warning/30',
+              status === s ? 'opacity-100 ring-2 ring-offset-1 ring-offset-card' : 'opacity-50 hover:opacity-80')}>
+            {s}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StatusBadge({ status, onClick }) {
+  const paid = status !== 'Pendiente';
+  return (
+    <button type="button" onClick={onClick} title="Click para cambiar el estado"
+      className={cn('shrink-0', !onClick && 'pointer-events-none')}>
+      <Badge variant={paid ? 'success' : 'warning'}>{paid ? 'Pagado' : 'Pendiente'}</Badge>
+    </button>
+  );
+}
+
+// Anillo simple con la categoría que más concentra gastos — un solo valor,
+// no un desglose completo, a propósito ("evitar visualizaciones complejas").
+function TopCategoryRing({ category, pct, color }) {
+  const R = 15.5, CIRC = 2 * Math.PI * R;
+  const dash = Math.max((pct / 100) * CIRC - 1, 0);
+  return (
+    <div className="flex flex-col items-center gap-2 shrink-0">
+      <div className="relative w-28 h-28">
+        <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
+          <circle cx="18" cy="18" r={R} fill="none" stroke="hsl(var(--border))" strokeWidth="4" />
+          <circle cx="18" cy="18" r={R} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round"
+            strokeDasharray={`${dash} ${CIRC}`} />
+        </svg>
+        <div className="absolute inset-0 flex items-center justify-center">
+          <span className="text-xl font-bold tabular-nums">{pct}%</span>
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground text-center truncate max-w-full" title={category}>{category}</p>
     </div>
   );
 }
@@ -82,6 +142,19 @@ export default function Costs() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [generating, setGenerating] = useState(false);
 
+  // Filtros del listado (independientes del período, que ya acota qué
+  // gastos entran en juego antes de llegar acá).
+  const [filterCategory, setFilterCategory] = useState('all');
+  const [filterStatus, setFilterStatus] = useState('all');
+  const [filterType, setFilterType] = useState('all'); // all | recurring | extra
+  const [sortBy, setSortBy] = useState('date-desc');
+  const [collapsedCategories, setCollapsedCategories] = useState(() => new Set());
+  const toggleCategoryCollapse = (cat) => setCollapsedCategories(prev => {
+    const next = new Set(prev);
+    next.has(cat) ? next.delete(cat) : next.add(cat);
+    return next;
+  });
+
   // Plantillas activas que ya tienen un gasto real cargado este mes
   // (recurring_expense_id las vincula) vs. las que todavía no.
   const monthKey = currentMonthKey();
@@ -100,7 +173,7 @@ export default function Costs() {
         const date = new Date(today.getFullYear(), today.getMonth(), day).toISOString().slice(0, 10);
         await base44.entities.Expense.create({
           category: r.category, description: r.description, amount: r.amount, currency: r.currency,
-          expense_date: date, recurring_expense_id: r.id,
+          expense_date: date, recurring_expense_id: r.id, status: 'Pendiente',
         });
       }
       queryClient.invalidateQueries({ queryKey: ['Expense'] });
@@ -108,13 +181,33 @@ export default function Costs() {
   };
 
   const fExpenses = useMemo(() => expenses.filter(e => period === 'all' || inPeriod(e.expense_date, period)), [expenses, period]);
-  const fSales = useMemo(() => sales.filter(s => s.status !== 'Cancelada' && (period === 'all' || inPeriod(s.date, period))), [sales, period]);
+  const notCancelledSales = useMemo(() => sales.filter(s => s.status !== 'Cancelada'), [sales]);
+  const fSales = useMemo(() => notCancelledSales.filter(s => period === 'all' || inPeriod(s.date, period)), [notCancelledSales, period]);
 
   const totals = useMemo(() => {
     const revenue = fSales.reduce((s, x) => s + toBase(x.total_amount, x.currency), 0);
     const spent = fExpenses.reduce((s, x) => s + toBase(x.amount, x.currency), 0);
     return { revenue, spent, profit: revenue - spent };
   }, [fSales, fExpenses, rates, currency]);
+
+  // Variación vs. período anterior — solo tiene sentido con un período
+  // acotado (no con "Todo") y solo si el período anterior tuvo algo de
+  // actividad real; si no, no se muestra nada en vez de inventar un +100%.
+  const { prevRevenue, prevSpent, hasPrevData } = useMemo(() => {
+    if (period === 'all') return { prevRevenue: 0, prevSpent: 0, hasPrevData: false };
+    const convertedSales = notCancelledSales.map(s => ({ date: s.date, amount: toBase(s.total_amount, s.currency) }));
+    const convertedExpenses = expenses.map(e => ({ expense_date: e.expense_date, amount: toBase(e.amount, e.currency) }));
+    const pRevenue = previousPeriodAmount(convertedSales, 'date', 'amount', period);
+    const pSpent = previousPeriodAmount(convertedExpenses, 'expense_date', 'amount', period);
+    return { prevRevenue: pRevenue, prevSpent: pSpent, hasPrevData: pRevenue !== 0 || pSpent !== 0 };
+  }, [notCancelledSales, expenses, period, rates, currency]);
+
+  // Sparklines de los KPI: últimos 14 días reales, independiente del
+  // selector de período de arriba — un vistazo rápido, no un gráfico
+  // filtrado (mismo criterio que las stat cards del Dashboard).
+  const revenueTrail = useMemo(() => buildTrailingValues(notCancelledSales, 'date', s => toBase(s.total_amount, s.currency)), [notCancelledSales, rates, currency]);
+  const spentTrail = useMemo(() => buildTrailingValues(expenses, 'expense_date', e => toBase(e.amount, e.currency)), [expenses, rates, currency]);
+  const profitTrail = useMemo(() => revenueTrail.map((v, i) => v - (spentTrail[i] || 0)), [revenueTrail, spentTrail]);
 
   const byCategory = useMemo(() => {
     const map = {};
@@ -128,6 +221,49 @@ export default function Costs() {
   }, [fExpenses, rates, currency]);
 
   const maxCategoryAmount = byCategory[0]?.amount || 1;
+  const topCategory = byCategory[0];
+  const topCategoryPct = topCategory && totals.spent > 0 ? Math.round((topCategory.amount / totals.spent) * 100) : 0;
+
+  // Categorías disponibles para el filtro: las fijas + cualquier
+  // categoría "Otro" ya cargada por el usuario, sin repetir.
+  const categoryOptions = useMemo(() => {
+    const known = EXPENSE_CATEGORIES.map(c => c.value);
+    const extra = [...new Set(fExpenses.map(e => e.category).filter(c => c && !known.includes(c)))];
+    return [...known, ...extra];
+  }, [fExpenses]);
+
+  const displayExpenses = useMemo(() => {
+    const filtered = fExpenses.filter(e => {
+      if (filterCategory !== 'all' && (e.category || 'Otro') !== filterCategory) return false;
+      if (filterStatus !== 'all' && (e.status || 'Pagado') !== filterStatus) return false;
+      if (filterType === 'recurring' && !e.recurring_expense_id) return false;
+      if (filterType === 'extra' && e.recurring_expense_id) return false;
+      return true;
+    });
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'date-asc') return new Date(a.expense_date) - new Date(b.expense_date);
+      if (sortBy === 'amount-desc') return toBase(b.amount, b.currency) - toBase(a.amount, a.currency);
+      if (sortBy === 'amount-asc') return toBase(a.amount, a.currency) - toBase(b.amount, b.currency);
+      return new Date(b.expense_date) - new Date(a.expense_date);
+    });
+  }, [fExpenses, filterCategory, filterStatus, filterType, sortBy, rates, currency]);
+
+  // Agrupados por categoría, con el total de cada grupo — el orden de
+  // los grupos sigue el mismo criterio que "En qué gastaste más" (el que
+  // más concentra, primero), el orden de las filas adentro de cada grupo
+  // sigue el sort elegido.
+  const groupedExpenses = useMemo(() => {
+    const map = {};
+    displayExpenses.forEach(e => {
+      const key = e.category || 'Otro';
+      if (!map[key]) map[key] = { category: key, items: [], total: 0 };
+      map[key].items.push(e);
+      map[key].total += toBase(e.amount, e.currency);
+    });
+    return Object.values(map).sort((a, b) => b.total - a.total);
+  }, [displayExpenses, rates, currency]);
+
+  const toggleStatus = (e) => mutations.update.mutate({ id: e.id, status: (e.status || 'Pagado') === 'Pagado' ? 'Pendiente' : 'Pagado' });
 
   const confirmDelete = async () => {
     if (!deleteTarget) return;
@@ -144,7 +280,7 @@ export default function Costs() {
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2">
             <Receipt className="w-6 h-6 sm:w-7 sm:h-7 text-primary" /> Costos
           </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">Gastos operativos y cuánto estás ganando realmente.</p>
+          <p className="text-sm text-muted-foreground mt-0.5">Controlá y analizá tus gastos para hacer crecer tu negocio.</p>
         </div>
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1 bg-secondary rounded-xl p-1">
@@ -166,30 +302,37 @@ export default function Costs() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
         <KpiCard label="Ganancia real" value={formatCurrency(totals.profit, currency)}
           icon={totals.profit >= 0 ? TrendingUp : TrendingDown} accent={totals.profit >= 0 ? 'hsl(var(--success))' : 'hsl(var(--destructive))'}
-          sublabel="Ventas menos gastos operativos" />
-        <KpiCard label="Ingresos" value={formatCurrency(totals.revenue, currency)} icon={Wallet} accent="hsl(var(--primary))" />
-        <KpiCard label="Gastos" value={formatCurrency(totals.spent, currency)} icon={Receipt} accent="hsl(var(--destructive))" />
+          sublabel="Ventas menos gastos operativos" sparkline={profitTrail}
+          variation={hasPrevData ? variation(totals.profit, prevRevenue - prevSpent) : undefined} />
+        <KpiCard label="Ingresos" value={formatCurrency(totals.revenue, currency)} icon={Wallet} accent="hsl(var(--primary))"
+          sparkline={revenueTrail} variation={hasPrevData && prevRevenue !== 0 ? variation(totals.revenue, prevRevenue) : undefined} />
+        <KpiCard label="Gastos" value={formatCurrency(totals.spent, currency)} icon={Receipt} accent="hsl(var(--destructive))"
+          sparkline={spentTrail} variation={hasPrevData && prevSpent !== 0 ? variation(totals.spent, prevSpent) : undefined} />
       </div>
 
       {byCategory.length > 0 && (
         <div className="bg-card rounded-2xl border border-border card-shadow p-4 sm:p-5 mb-6">
-          <p className="text-sm font-semibold mb-3">En qué gastaste más</p>
-          <div className="space-y-2.5">
-            {byCategory.map(c => {
-              const style = categoryStyle(c.category);
-              const pct = totals.spent > 0 ? Math.round((c.amount / totals.spent) * 100) : 0;
-              return (
-                <div key={c.category}>
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="font-medium">{c.category}</span>
-                    <span className="text-muted-foreground">{formatCurrency(c.amount, currency)} · {pct}%</span>
+          <p className="text-sm font-semibold mb-4">En qué gastaste más</p>
+          <div className="flex flex-col lg:flex-row items-center gap-6">
+            <div className="flex-1 w-full space-y-2.5">
+              {byCategory.map(c => {
+                const style = categoryStyle(c.category);
+                const Icon = style.icon;
+                const pct = totals.spent > 0 ? Math.round((c.amount / totals.spent) * 100) : 0;
+                return (
+                  <div key={c.category}>
+                    <div className="flex items-center justify-between text-xs mb-1">
+                      <span className="font-medium flex items-center gap-1.5"><Icon className="w-3.5 h-3.5" style={{ color: style.color }} /> {c.category}</span>
+                      <span className="text-muted-foreground">{formatCurrency(c.amount, currency)} · {pct}%</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-secondary overflow-hidden">
+                      <div className="h-full rounded-full" style={{ width: `${Math.max(4, (c.amount / maxCategoryAmount) * 100)}%`, background: style.color }} />
+                    </div>
                   </div>
-                  <div className="h-2 rounded-full bg-secondary overflow-hidden">
-                    <div className="h-full rounded-full" style={{ width: `${Math.max(4, (c.amount / maxCategoryAmount) * 100)}%`, background: style.color }} />
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+            {topCategory && <TopCategoryRing category={topCategory.category} pct={topCategoryPct} color={categoryStyle(topCategory.category).color} />}
           </div>
         </div>
       )}
@@ -249,33 +392,105 @@ export default function Costs() {
         )}
       </div>
 
-      {loading ? (
-        <div className="text-center py-16 text-muted-foreground">Cargando…</div>
-      ) : fExpenses.length === 0 ? (
-        <EmptyState icon={Receipt} title="Sin gastos en este período" subtitle="Registrá tu primer gasto para empezar a ver la ganancia real." />
-      ) : (
-        <div className="space-y-2">
-          {fExpenses.map(e => {
-            const style = categoryStyle(e.category);
-            return (
-              <div key={e.id} className="bg-card rounded-xl border border-border card-shadow p-3.5 flex items-center gap-3 flex-wrap">
-                <span className={cn('px-2.5 py-1 rounded-full text-xs font-medium border shrink-0', style.chip)}>{e.category}</span>
-                <div className="flex-1 min-w-[140px]">
-                  {e.description && <p className="text-sm">{e.description}</p>}
-                  <p className="text-xs text-muted-foreground">{formatDate(e.expense_date)}</p>
-                </div>
-                <p className="font-semibold text-sm shrink-0">{formatCurrency(e.amount, e.currency || currency)}</p>
-                <button onClick={() => setForm(e)} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-accent shrink-0">
-                  <Pencil className="w-4 h-4 text-muted-foreground" />
-                </button>
-                <button onClick={() => setDeleteTarget(e)} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-destructive/10 shrink-0">
-                  <Trash2 className="w-4 h-4 text-destructive" />
-                </button>
-              </div>
-            );
-          })}
+      <div className="bg-card rounded-2xl border border-border card-shadow overflow-hidden mb-6">
+        <div className="p-4 sm:p-5 border-b border-border">
+          <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+            <p className="text-sm font-semibold">Gastos recientes</p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <ListFilter className="w-4 h-4 text-muted-foreground shrink-0" />
+            <StyledSelect value={filterCategory} onChange={e => setFilterCategory(e.target.value)}
+              className="px-2.5 py-1.5 h-auto rounded-lg border border-input bg-background text-xs">
+              <option value="all">Todas las categorías</option>
+              {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
+            </StyledSelect>
+            <StyledSelect value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
+              className="px-2.5 py-1.5 h-auto rounded-lg border border-input bg-background text-xs">
+              <option value="all">Todos los estados</option>
+              <option value="Pagado">Pagado</option>
+              <option value="Pendiente">Pendiente</option>
+            </StyledSelect>
+            <StyledSelect value={filterType} onChange={e => setFilterType(e.target.value)}
+              className="px-2.5 py-1.5 h-auto rounded-lg border border-input bg-background text-xs">
+              <option value="all">Recurrentes y extraordinarios</option>
+              <option value="recurring">Solo recurrentes</option>
+              <option value="extra">Solo extraordinarios</option>
+            </StyledSelect>
+            <StyledSelect value={sortBy} onChange={e => setSortBy(e.target.value)}
+              className="px-2.5 py-1.5 h-auto rounded-lg border border-input bg-background text-xs ml-auto">
+              <option value="date-desc">Más recientes primero</option>
+              <option value="date-asc">Más antiguos primero</option>
+              <option value="amount-desc">Mayor monto primero</option>
+              <option value="amount-asc">Menor monto primero</option>
+            </StyledSelect>
+          </div>
         </div>
-      )}
+
+        {loading ? (
+          <div className="text-center py-16 text-muted-foreground">Cargando…</div>
+        ) : groupedExpenses.length === 0 ? (
+          <div className="p-4 sm:p-5">
+            {fExpenses.length > 0 ? (
+              <EmptyState icon={ListFilter} title="Sin gastos que coincidan" subtitle="Probá cambiar los filtros de categoría, estado o tipo." />
+            ) : (
+              <EmptyState icon={Receipt} title="Sin gastos en este período" subtitle="Registrá tu primer gasto para empezar a ver la ganancia real." />
+            )}
+          </div>
+        ) : (
+          <div>
+            {groupedExpenses.map(group => {
+              const style = categoryStyle(group.category);
+              const Icon = style.icon;
+              const collapsed = collapsedCategories.has(group.category);
+              return (
+                <div key={group.category} className="border-b border-border last:border-0">
+                  <button onClick={() => toggleCategoryCollapse(group.category)}
+                    className="w-full flex items-center justify-between gap-3 p-4 hover:bg-accent/40 transition-colors text-left">
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: style.color + '1a', color: style.color }}>
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <span className="font-semibold text-sm truncate">{group.category}</span>
+                      <Badge>{group.items.length} gasto{group.items.length === 1 ? '' : 's'}</Badge>
+                    </span>
+                    <span className="flex items-center gap-3 shrink-0">
+                      <span className="font-bold text-sm">{formatCurrency(group.total, currency)}</span>
+                      <ChevronDown className={cn('w-4 h-4 text-muted-foreground transition-transform', !collapsed && 'rotate-180')} />
+                    </span>
+                  </button>
+                  {!collapsed && (
+                    <div className="px-4 pb-3 space-y-2">
+                      {group.items.map(e => (
+                        <div key={e.id} className="rounded-xl border border-border p-3 flex items-center gap-3 flex-wrap">
+                          <div className="flex-1 min-w-[140px]">
+                            <p className="text-sm">{e.description || 'Sin detalle'}</p>
+                            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                              {formatDate(e.expense_date)}
+                              {e.recurring_expense_id && <Badge variant="violet" className="py-0">Recurrente</Badge>}
+                            </p>
+                          </div>
+                          <p className="font-semibold text-sm shrink-0">{formatCurrency(e.amount, e.currency || currency)}</p>
+                          <StatusBadge status={e.status} onClick={() => toggleStatus(e)} />
+                          <button onClick={() => setForm(e)} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-accent shrink-0">
+                            <Pencil className="w-4 h-4 text-muted-foreground" />
+                          </button>
+                          <button onClick={() => setDeleteTarget(e)} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-destructive/10 shrink-0">
+                            <Trash2 className="w-4 h-4 text-destructive" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            <div className="p-4 flex items-center gap-2 bg-secondary/30">
+              <Info className="w-4 h-4 text-muted-foreground shrink-0" />
+              <p className="text-sm">Total de gastos del período: <span className="font-bold">{formatCurrency(totals.spent, currency)}</span></p>
+            </div>
+          </div>
+        )}
+      </div>
 
       <ExpenseFormModal form={form} onClose={() => setForm(null)} mutations={mutations} />
       <RecurringExpenseFormModal form={recurringForm} onClose={() => setRecurringForm(null)} mutations={recurringMutations} />
@@ -297,6 +512,7 @@ function ExpenseFormModal({ form, onClose, mutations }) {
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [expenseDate, setExpenseDate] = useState('');
+  const [status, setStatus] = useState('Pagado');
 
   React.useEffect(() => {
     if (!form) return;
@@ -306,6 +522,7 @@ function ExpenseFormModal({ form, onClose, mutations }) {
     setDescription(form.description || '');
     setAmount(form.amount ?? '');
     setExpenseDate(form.expense_date || new Date().toISOString().slice(0, 10));
+    setStatus(form.status || 'Pagado');
   }, [form]);
 
   if (!form) return null;
@@ -315,7 +532,7 @@ function ExpenseFormModal({ form, onClose, mutations }) {
 
   const save = async () => {
     if (!finalCategory || !amount) return;
-    const payload = { category: finalCategory, description: description.trim(), amount: Number(amount) || 0, expense_date: expenseDate };
+    const payload = { category: finalCategory, description: description.trim(), amount: Number(amount) || 0, expense_date: expenseDate, status };
     if (isEdit) await mutations.update.mutateAsync({ id: form.id, ...payload });
     else await mutations.create.mutateAsync(payload);
     onClose();
@@ -329,6 +546,7 @@ function ExpenseFormModal({ form, onClose, mutations }) {
       </>}>
       <div className="space-y-3">
         <CategoryPicker category={category} onCategory={setCategory} customCategory={customCategory} onCustomCategory={setCustomCategory} />
+        <StatusPicker status={status} onStatus={setStatus} />
         <input value={description} onChange={e => setDescription(e.target.value)} placeholder="Detalle (opcional)"
           className="w-full px-3.5 py-2.5 rounded-xl border border-input bg-background text-sm outline-none focus:ring-2 focus:ring-primary/30" />
         <div className="grid grid-cols-2 gap-2">
