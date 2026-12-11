@@ -4,7 +4,7 @@ import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import {
   ShoppingCart, UserPlus, Wallet, Package, Award,
-  ArrowRight, CheckCircle2, Circle, Store, Eye, EyeOff, Trophy, Calendar, BellRing, MapPin, Receipt, Share2, Plus, Check, LayoutGrid,
+  ArrowRight, CheckCircle2, Circle, Store, Eye, EyeOff, Trophy, Calendar, BellRing, MapPin, Receipt, Share2, Plus, Check, LayoutGrid, Settings2, X,
 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { useData } from '@/lib/DataContext';
@@ -26,6 +26,65 @@ import {
   variation, daysUntil, isOverdue, isStaleClient, STALE_CONTACT_DAYS,
 } from '@/lib/flowUtils';
 import { cn } from '@/lib/utils';
+
+// Las 6 métricas disponibles para la fila de stat cards — el usuario elige
+// hasta MAX_STATS de estas (ver StatsPicker), en vez de ver siempre las 6.
+// `get` arma lo que StatCard necesita a partir de `stats`/`amount`/`navigate`
+// (ya calculados en el componente) para no duplicar esa lógica acá.
+const MAX_STATS = 3;
+const STAT_DEFS = [
+  { key: 'sales', label: 'Ventas', icon: ShoppingCart, accent: '#22c55e',
+    get: (stats, amount, navigate) => ({ value: stats.salesCount, variation: variation(stats.salesCount, stats.prevSalesCount), onClick: () => navigate('/ventas') }) },
+  { key: 'leads', label: 'Leads', icon: UserPlus, accent: '#8b5cf6',
+    get: (stats, amount, navigate) => ({ value: stats.leadsCount, variation: variation(stats.leadsCount, stats.prevLeadsCount), onClick: () => navigate('/leads') }) },
+  { key: 'pending', label: 'Por cobrar', icon: Wallet, accent: '#f59e0b',
+    get: (stats, amount, navigate) => ({ value: amount(stats.pending), onClick: () => navigate('/cobros') }) },
+  { key: 'avgTicket', label: 'Ticket promedio', icon: Receipt, accent: '#0ea5e9',
+    get: (stats, amount) => ({ value: amount(stats.avgTicket) }) },
+  { key: 'topProduct', label: 'Más vendido', icon: Award, accent: '#ec4899',
+    get: (stats) => ({ value: stats.topProduct?.name ?? '—', sublabel: stats.topProduct ? `${stats.topProduct.units} unidad${stats.topProduct.units === 1 ? '' : 'es'}` : null }) },
+  { key: 'products', label: 'Productos', icon: Package, accent: '#465BE8',
+    get: (stats, amount, navigate) => ({ value: stats.totalProductsCount, onClick: () => navigate('/productos') }) },
+];
+
+// Panel para elegir hasta MAX_STATS de las 6 — mismo patrón visual que
+// OptionalWidgetsBar (chips con check/plus), pero acá deshabilita el resto
+// de las opciones apenas se llega al tope en vez de dejar agregar todas.
+function StatsPicker({ selected, onToggle }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative shrink-0">
+      <button onClick={() => setOpen(o => !o)} title="Elegir métricas"
+        className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground">
+        <Settings2 className="w-4 h-4" />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 top-9 z-20 w-64 bg-card rounded-2xl border border-border card-shadow p-3.5">
+            <div className="flex items-center justify-between mb-2.5">
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Elegir métricas ({selected.length}/{MAX_STATS})</p>
+              <button onClick={() => setOpen(false)} className="w-5 h-5 rounded flex items-center justify-center text-muted-foreground hover:text-foreground"><X className="w-3.5 h-3.5" /></button>
+            </div>
+            <div className="space-y-1">
+              {STAT_DEFS.map(s => {
+                const checked = selected.includes(s.key);
+                const disabled = !checked && selected.length >= MAX_STATS;
+                return (
+                  <label key={s.key} className={cn('flex items-center gap-2.5 p-2 rounded-xl text-sm', disabled ? 'opacity-40' : 'cursor-pointer hover:bg-accent/50')}>
+                    <input type="checkbox" checked={checked} disabled={disabled} onChange={() => onToggle(s.key)} className="accent-primary w-3.5 h-3.5" />
+                    <s.icon className="w-3.5 h-3.5 shrink-0" style={{ color: s.accent }} />
+                    {s.label}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function Dashboard() {
   const { config } = useData();
@@ -59,6 +118,20 @@ export default function Dashboard() {
     const next = new Set(prev);
     next.has(key) ? next.delete(key) : next.add(key);
     try { localStorage.setItem('cf_dashboard_widgets', JSON.stringify([...next])); } catch { /* ignore */ }
+    return next;
+  });
+  // Qué 3 stat cards se muestran — elegible por usuario (mismo criterio que
+  // visibleWidgets arriba: preferencia de pantalla, no un dato de negocio).
+  const [statKeys, setStatKeys] = useState(() => {
+    try {
+      const raw = localStorage.getItem('cf_dashboard_stats');
+      const saved = raw ? JSON.parse(raw) : null;
+      return Array.isArray(saved) && saved.length ? saved : ['sales', 'pending', 'avgTicket'];
+    } catch { return ['sales', 'pending', 'avgTicket']; }
+  });
+  const toggleStat = (key) => setStatKeys(prev => {
+    const next = prev.includes(key) ? prev.filter(k => k !== key) : prev.length < MAX_STATS ? [...prev, key] : prev;
+    try { localStorage.setItem('cf_dashboard_stats', JSON.stringify(next)); } catch { /* ignore */ }
     return next;
   });
   // Shared by every widget on the page (Ingresos, Ventas, Leads, Mejor
@@ -335,18 +408,21 @@ export default function Dashboard() {
     </div>
   );
 
-  // Ventas y Leads son los dos números de "qué entró en el período" —
-  // van juntos. Productos (un conteo de catálogo, no ligado al período)
-  // se corrió a la fila de Meta mensual/Mejor vendedor, donde antes
-  // estaba Leads.
+  // Simplificado a las 3 que el usuario eligió (statKeys) en vez de mostrar
+  // siempre las 6 — el picker de la esquina deja cambiarlas.
   const statsGrid = (
-    <div className="grid grid-cols-2 gap-3">
-      <StatCard label="Ventas" value={stats.salesCount} variation={variation(stats.salesCount, stats.prevSalesCount)} icon={ShoppingCart} accent="#22c55e" onClick={() => navigate('/ventas')} />
-      <StatCard label="Leads" value={stats.leadsCount} variation={variation(stats.leadsCount, stats.prevLeadsCount)} icon={UserPlus} accent="#8b5cf6" onClick={() => navigate('/leads')} />
-      <StatCard label="Por cobrar" value={amount(stats.pending)} icon={Wallet} accent="#f59e0b" onClick={() => navigate('/cobros')} />
-      <StatCard label="Ticket promedio" value={amount(stats.avgTicket)} icon={Receipt} accent="#0ea5e9" />
-      <StatCard label="Más vendido" value={stats.topProduct?.name ?? '—'} sublabel={stats.topProduct ? `${stats.topProduct.units} unidad${stats.topProduct.units === 1 ? '' : 'es'}` : null} icon={Award} accent="#ec4899" />
-      <StatCard label="Productos" value={stats.totalProductsCount} icon={Package} accent="#465BE8" onClick={() => navigate('/productos')} />
+    <div className="flex flex-col gap-2">
+      <div className="flex justify-end -mb-1">
+        <StatsPicker selected={statKeys} onToggle={toggleStat} />
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        {statKeys.map(key => {
+          const def = STAT_DEFS.find(s => s.key === key);
+          if (!def) return null;
+          const { value, variation: v, sublabel, onClick } = def.get(stats, amount, navigate);
+          return <StatCard key={key} label={def.label} value={value} variation={v} sublabel={sublabel} icon={def.icon} accent={def.accent} onClick={onClick} />;
+        })}
+      </div>
     </div>
   );
 
