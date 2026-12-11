@@ -82,7 +82,7 @@ async function handleSupplier(db: ReturnType<typeof admin>, token: string) {
       .select('description, amount, paid_amount, currency, status, payment_status, order_date, expected_date, tracking_info')
       .eq('supplier_id', supplier.id)
       .order('order_date', { ascending: false }),
-    db.from('app_config').select('company_name').eq('organization_id', supplier.organization_id).maybeSingle(),
+    db.from('app_config').select('company_name, logo_url, primary_color, billing_phone').eq('organization_id', supplier.organization_id).maybeSingle(),
   ]);
 
   const safeOrders = (orders || []).map((o) => ({
@@ -99,6 +99,9 @@ async function handleSupplier(db: ReturnType<typeof admin>, token: string) {
   return json({
     supplier: { name: supplier.name, company: supplier.company },
     companyName: config?.company_name || 'Conectado Flow',
+    logoUrl: config?.logo_url || null,
+    primaryColor: config?.primary_color || '#465BE8',
+    contactPhone: config?.billing_phone || null,
     orders: safeOrders,
     totals,
   });
@@ -114,7 +117,7 @@ async function handleOrder(db: ReturnType<typeof admin>, token: string) {
   if (!sale) return json({ error: 'Este link ya no es válido. Pedile a quien te vendió que te comparta uno nuevo.' }, 404);
 
   const [{ data: config }, pin] = await Promise.all([
-    db.from('app_config').select('company_name').eq('organization_id', sale.organization_id).maybeSingle(),
+    db.from('app_config').select('company_name, logo_url, primary_color, billing_phone').eq('organization_id', sale.organization_id).maybeSingle(),
     geocode(sale.delivery_address),
   ]);
 
@@ -127,6 +130,9 @@ async function handleOrder(db: ReturnType<typeof admin>, token: string) {
       delivery_status: sale.delivery_status || 'Pedido recibido', delivery_address: sale.delivery_address || null,
     },
     companyName: config?.company_name || 'Conectado Flow',
+    logoUrl: config?.logo_url || null,
+    primaryColor: config?.primary_color || '#465BE8',
+    contactPhone: config?.billing_phone || null,
     pin,
   });
 }

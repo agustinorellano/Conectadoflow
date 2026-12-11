@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Check, AlertTriangle, MapPin } from 'lucide-react';
+import { Check, AlertTriangle, MapPin, MessageCircle } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
-import { formatCurrency, DELIVERY_STATUS_STEPS } from '@/lib/flowUtils';
+import { formatCurrency, DELIVERY_STATUS_STEPS, buildWhatsAppUrl } from '@/lib/flowUtils';
 import { cn } from '@/lib/utils';
 
 // Página pública (sin login) — lo que ve el cliente al abrir el link de
 // seguimiento de su pedido. Solo lectura: pasos de entrega, items, totales
 // y un mapa estático (sin tracking en vivo) de la dirección cargada.
+// Con la marca de la organización (logo/color), no la de Conectado Flow —
+// el cliente final nunca vio ni tiene por qué saber qué CRM usa su vendedor.
 export default function OrderPublicStatus() {
   const { token } = useParams();
   const [data, setData] = useState(null);
@@ -32,34 +34,45 @@ export default function OrderPublicStatus() {
     </div>
   );
 
-  const { order, companyName, pin } = data;
+  const { order, companyName, logoUrl, primaryColor, contactPhone, pin } = data;
+  const accent = primaryColor || '#465BE8';
   const stepIndex = Math.max(0, DELIVERY_STATUS_STEPS.indexOf(order.delivery_status));
+  const firstName = order.client_name?.split(' ')[0] || '';
+  const whatsappUrl = contactPhone ? buildWhatsAppUrl(contactPhone, `Hola! Te escribo por el pedido ${order.number || ''}.`) : null;
 
   return (
     <div className="min-h-screen bg-secondary/30 p-4 sm:p-8">
       <div className="max-w-2xl mx-auto">
         <div className="flex items-center gap-3 mb-6">
-          <img src="/logo.png" alt="" className="w-9 h-9 rounded-lg shrink-0" />
+          {logoUrl ? (
+            <img src={logoUrl} alt="" className="w-11 h-11 rounded-xl object-cover shrink-0" />
+          ) : (
+            <span className="w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold text-lg shrink-0" style={{ background: accent }}>
+              {companyName.charAt(0).toUpperCase()}
+            </span>
+          )}
           <div>
             <p className="text-sm text-muted-foreground">{companyName}</p>
-            <h1 className="text-xl font-bold tracking-tight">Pedido {order.number || ''} — {order.client_name}</h1>
+            <h1 className="text-xl font-bold tracking-tight">¡Hola{firstName ? ` ${firstName}` : ''}! Así va tu pedido</h1>
           </div>
         </div>
 
         {/* Pasos de entrega */}
         <div className="bg-card rounded-2xl border border-border p-5 sm:p-6 mb-6 overflow-x-auto">
+          <p className="text-xs text-muted-foreground mb-4">Pedido {order.number} · {order.client_name}</p>
           <div className="flex items-center min-w-[480px]">
             {DELIVERY_STATUS_STEPS.map((step, i) => (
               <React.Fragment key={step}>
                 <div className="flex flex-col items-center gap-2 flex-1">
-                  <span className={cn('w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0',
-                    i <= stepIndex ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground border border-border')}>
+                  <span className={cn('w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-colors',
+                    i > stepIndex && 'bg-secondary text-muted-foreground border border-border')}
+                    style={i <= stepIndex ? { background: accent, color: '#fff' } : undefined}>
                     {i < stepIndex ? <Check className="w-4 h-4" /> : i + 1}
                   </span>
                   <p className={cn('text-xs font-medium text-center', i <= stepIndex ? 'text-foreground' : 'text-muted-foreground')}>{step}</p>
                 </div>
                 {i < DELIVERY_STATUS_STEPS.length - 1 && (
-                  <div className={cn('h-0.5 flex-1 -mt-5', i < stepIndex ? 'bg-primary' : 'bg-border')} />
+                  <div className={cn('h-0.5 flex-1 -mt-5', i >= stepIndex && 'bg-border')} style={i < stepIndex ? { background: accent } : undefined} />
                 )}
               </React.Fragment>
             ))}
@@ -69,7 +82,7 @@ export default function OrderPublicStatus() {
         {/* Dirección + mapa */}
         {order.delivery_address && (
           <div className="bg-card rounded-2xl border border-border p-5 sm:p-6 mb-6">
-            <p className="text-sm font-semibold mb-2 flex items-center gap-1.5"><MapPin className="w-4 h-4 text-primary" /> Dirección de entrega</p>
+            <p className="text-sm font-semibold mb-2 flex items-center gap-1.5"><MapPin className="w-4 h-4" style={{ color: accent }} /> Dirección de entrega</p>
             <p className="text-sm text-muted-foreground mb-3">{order.delivery_address}</p>
             {pin ? (
               <div className="rounded-xl overflow-hidden border border-border h-48">
@@ -86,7 +99,7 @@ export default function OrderPublicStatus() {
         )}
 
         {/* Items y totales */}
-        <div className="bg-card rounded-2xl border border-border p-5 sm:p-6">
+        <div className="bg-card rounded-2xl border border-border p-5 sm:p-6 mb-6">
           <p className="text-sm font-semibold mb-3">Detalle del pedido</p>
           <div className="space-y-1.5 mb-3">
             {(order.items || []).map((it, i) => (
@@ -104,7 +117,14 @@ export default function OrderPublicStatus() {
           </div>
         </div>
 
-        <p className="text-xs text-muted-foreground text-center mt-6">Vista de solo lectura — generada por {companyName} en Conectado Flow.</p>
+        {whatsappUrl && (
+          <a href={whatsappUrl} target="_blank" rel="noreferrer"
+            className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-[#25D366] text-white text-sm font-semibold hover:opacity-90 transition-opacity mb-6">
+            <MessageCircle className="w-4 h-4" /> ¿Dudas? Escribinos por WhatsApp
+          </a>
+        )}
+
+        <p className="text-xs text-muted-foreground text-center">Vista de solo lectura, generada por {companyName}.</p>
       </div>
     </div>
   );

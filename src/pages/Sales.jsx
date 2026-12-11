@@ -397,23 +397,25 @@ export default function Sales() {
                               <PaymentPlan sale={s} payments={salePayments} currency={s.currency || currency} onPaid={invalidate} />
                             </div>
                             {/* Entrega — para productos tangibles: estado de la entrega
-                                y el link público que puede abrir el cliente para seguirla. */}
-                            <div>
-                              <div className="flex items-center justify-between mb-2">
-                                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Entrega</p>
-                                <button onClick={() => setShareSale(s)} className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
-                                  <Share2 className="w-3 h-3" /> Compartir seguimiento
-                                </button>
-                              </div>
-                              <div className="flex flex-col sm:flex-row gap-2">
+                                y el link público que puede abrir el cliente para seguirla.
+                                El botón de compartir va grande y relleno (no un link chico en
+                                la esquina): es la acción que un vendedor tiene que ver sí o sí
+                                para saber que existe. */}
+                            <div className="p-3 rounded-xl bg-secondary/50">
+                              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2.5">Entrega</p>
+                              <div className="flex flex-col sm:flex-row gap-2 mb-2.5">
                                 <StyledSelect value={s.delivery_status || DELIVERY_STATUS_STEPS[0]} onChange={e => updateDelivery(s.id, { delivery_status: e.target.value })}
-                                  className="px-3 py-2 h-auto rounded-xl border border-input bg-background text-sm sm:w-48 shrink-0">
+                                  className="px-3 py-2 h-auto rounded-xl border border-input bg-card text-sm sm:w-48 shrink-0">
                                   {DELIVERY_STATUS_STEPS.map(st => <option key={st} value={st}>{st}</option>)}
                                 </StyledSelect>
                                 <input defaultValue={s.delivery_address || ''} onBlur={e => e.target.value !== (s.delivery_address || '') && updateDelivery(s.id, { delivery_address: e.target.value })}
                                   placeholder="Dirección de entrega (para el mapa en el link)"
-                                  className="flex-1 px-3.5 py-2 rounded-xl border border-input bg-background text-sm outline-none focus:ring-2 focus:ring-primary/30" />
+                                  className="flex-1 px-3.5 py-2 rounded-xl border border-input bg-card text-sm outline-none focus:ring-2 focus:ring-primary/30" />
                               </div>
+                              <button onClick={() => setShareSale(s)}
+                                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition-opacity">
+                                <Share2 className="w-4 h-4" /> {s.share_token ? 'Ver link de seguimiento' : 'Compartir seguimiento con el cliente'}
+                              </button>
                             </div>
                           </div>
                         </motion.div>
