@@ -39,7 +39,11 @@ export default function StatCard({ label, value, sublabel, variation: v, icon: I
             <Icon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
           </span>
         )}
-        <p className="text-xs sm:text-sm text-muted-foreground leading-snug line-clamp-2">{label}</p>
+        {/* min-h reserves 2 lines' worth of space even for a short label
+            ("Por cobrar") so its value doesn't sit higher than a neighbor
+            whose longer label ("Ticket promedio") actually wraps to 2 —
+            without it the number row drifted up/down card to card. */}
+        <p className="text-xs sm:text-sm text-muted-foreground leading-snug overflow-hidden min-h-[2rem] sm:min-h-[2.25rem] flex items-center">{label}</p>
       </div>
       <div className="flex items-center justify-between gap-2 min-w-0">
         <p title={isLongText ? value : undefined} className={cn('font-bold tracking-tight', sizeClass)}>{value}</p>
