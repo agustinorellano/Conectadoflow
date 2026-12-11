@@ -30,10 +30,13 @@ const CHART_PERIODS = [
 
 function ChartTooltip({ active, payload, label, formatValue }) {
   if (!active || !payload?.length) return null;
+  const current = payload.find(p => p.dataKey === 'v');
+  const prev = payload.find(p => p.dataKey === 'vPrev');
   return (
-    <div className="bg-foreground text-background rounded-xl px-3.5 py-2.5 text-xs shadow-lg">
+    <div className="bg-foreground text-background rounded-xl px-3.5 py-2.5 text-xs shadow-lg space-y-0.5">
       <p className="font-semibold mb-1">{label}</p>
-      <p className="opacity-80">{formatValue(payload[0].value)}</p>
+      {current && <p className="opacity-90">Este período: {formatValue(current.value)}</p>}
+      {prev && <p className="opacity-60">Período anterior: {formatValue(prev.value)}</p>}
     </div>
   );
 }
@@ -64,7 +67,7 @@ export default function IncomeReportCard({ sales, baseCurrency = 'ARS', hidden, 
 
   const toBase = (amount, cur) => convertAmount(amount, cur || 'ARS', baseCurrency, rates);
 
-  const { total, variationPct, series } = useMemo(() => {
+  const { total, variationPct, series, prevSeries } = useMemo(() => {
     const notCancelled = sales.filter(s => s.status !== 'Cancelada').map(s => ({ ...s, total_amount: toBase(s.total_amount, s.currency) }));
     const periodSales = notCancelled.filter(s => inPeriod(s.date, chartPeriod));
     const sum = periodSales.reduce((s, x) => s + (Number(x.total_amount) || 0), 0);
@@ -73,6 +76,10 @@ export default function IncomeReportCard({ sales, baseCurrency = 'ARS', hidden, 
       total: sum,
       variationPct: calcVariation(sum, prevSum),
       series: buildPeriodSeries(notCancelled, chartPeriod),
+      // Same bucket count, shifted back one full period — lines up with
+      // `series` bucket-for-bucket (not by calendar date) so the chart can
+      // overlay "este período" against "período anterior".
+      prevSeries: buildPeriodSeries(notCancelled, chartPeriod, 1),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sales, chartPeriod, rates, baseCurrency]);
@@ -95,7 +102,11 @@ export default function IncomeReportCard({ sales, baseCurrency = 'ARS', hidden, 
     return { prefix, value, scale: value / total };
   }, [selectedCurrency, total, rates, baseSymbol]);
 
-  const chartData = series.map(p => ({ ...p, v: p.value * (display.scale || 1) }));
+  const chartData = series.map((p, i) => ({
+    ...p,
+    v: p.value * (display.scale || 1),
+    vPrev: (prevSeries[i]?.value ?? 0) * (display.scale || 1),
+  }));
 
   return (
     <div className="bg-card rounded-2xl border border-border card-shadow p-4 sm:p-5">
@@ -167,6 +178,10 @@ export default function IncomeReportCard({ sales, baseCurrency = 'ARS', hidden, 
             ))}
           </div>
 
+          <div className="flex items-center gap-4 text-[11px] text-muted-foreground mb-1.5">
+            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-0.5 rounded-full" style={{ background: '#465BE8' }} /> Este período</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-0.5 rounded-full" style={{ background: 'hsl(var(--border))' }} /> Período anterior</span>
+          </div>
           <div className="h-[200px] -mx-2 mt-2">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -174,6 +189,7 @@ export default function IncomeReportCard({ sales, baseCurrency = 'ARS', hidden, 
                 <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={24} />
                 <YAxis hide />
                 <Tooltip content={<ChartTooltip formatValue={(v) => hidden ? '••••••' : `${display.prefix} ${v.toLocaleString('es-AR', { maximumFractionDigits: 0 })}`} />} />
+                <Line type="monotone" dataKey="vPrev" stroke="hsl(var(--border))" strokeWidth={2} dot={false} activeDot={{ r: 3 }} isAnimationActive={false} />
                 <Line type="monotone" dataKey="v" stroke="#465BE8" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
