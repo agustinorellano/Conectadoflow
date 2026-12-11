@@ -413,18 +413,27 @@ export default function Dashboard() {
   );
 
   const activityCard = (
-    <div className="bg-card rounded-2xl border border-border card-shadow p-4 sm:p-5">
-      <div className="flex items-center justify-between mb-3.5">
+    <div className="relative overflow-hidden bg-gradient-to-br from-primary/5 via-card to-card rounded-2xl border border-border card-shadow p-4 sm:p-5">
+      {/* Misma decoración de fondo que el resto de los KPIs del dashboard
+          (un degradé sutil + una curva de baja opacidad), para que esta
+          tarjeta no se vea "plana" al lado de las demás. */}
+      <svg className="absolute -bottom-4 -right-6 w-32 h-32 text-primary/5 pointer-events-none" viewBox="0 0 100 100" fill="none">
+        <path d="M0 70 Q 30 40 55 60 T 100 45 V100 H0 Z" fill="currentColor" />
+      </svg>
+      <div className="relative flex items-center justify-between mb-3.5">
         <h2 className="font-semibold text-sm flex items-center gap-1.5"><TrendingUpIcon className="w-4 h-4 text-primary" /> Actividad comercial</h2>
+        <button onClick={() => navigate('/analytics')} className="text-xs font-semibold text-primary flex items-center gap-1 hover:gap-1.5 transition-all shrink-0">
+          Ver detalle <ArrowRight className="w-3.5 h-3.5" />
+        </button>
       </div>
-      <div className="grid grid-cols-2 gap-3.5">
+      <div className="relative grid grid-cols-2 gap-3.5">
         <div className="flex items-center gap-2.5">
           <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#8b5cf61a', color: '#8b5cf6' }}><UserPlus className="w-4 h-4" /></span>
-          <div className="min-w-0"><p className="text-base font-bold leading-none">{variation(stats.newClientsCount, stats.prevNewClientsCount) >= 0 ? '+' : ''}{variation(stats.newClientsCount, stats.prevNewClientsCount).toFixed(1)}%</p><p className="text-[11px] text-muted-foreground truncate">Nuevos clientes</p></div>
+          <div className="min-w-0"><p className="text-base font-bold leading-none">{variation(stats.newClientsCount, stats.prevNewClientsCount) >= 0 ? '+' : ''}{variation(stats.newClientsCount, stats.prevNewClientsCount).toFixed(1).replace('.', ',')}%</p><p className="text-[11px] text-muted-foreground truncate">Nuevos clientes</p></div>
         </div>
         <div className="flex items-center gap-2.5">
           <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#22c55e1a', color: '#22c55e' }}><ShoppingCart className="w-4 h-4" /></span>
-          <div className="min-w-0"><p className="text-base font-bold leading-none">{variation(stats.salesCount, stats.prevSalesCount) >= 0 ? '+' : ''}{variation(stats.salesCount, stats.prevSalesCount).toFixed(1)}%</p><p className="text-[11px] text-muted-foreground truncate">Ventas totales</p></div>
+          <div className="min-w-0"><p className="text-base font-bold leading-none">{variation(stats.salesCount, stats.prevSalesCount) >= 0 ? '+' : ''}{variation(stats.salesCount, stats.prevSalesCount).toFixed(1).replace('.', ',')}%</p><p className="text-[11px] text-muted-foreground truncate">Ventas totales</p></div>
         </div>
         <div className="flex items-center gap-2.5">
           <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#465BE81a', color: '#465BE8' }}><CheckCircle className="w-4 h-4" /></span>
@@ -491,7 +500,7 @@ export default function Dashboard() {
           {/* Sin "Ingresos" (facturación de la empresa) — un vendedor no la ve. */}
           <div className="mb-4">{renderStats(['sales', 'newClients', 'pending'])}</div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 items-stretch gap-3 mb-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 items-start gap-3 mb-4">
             <div className="lg:col-span-2 flex flex-col gap-3">
               <RecentSalesTable sales={stats.recentSales} formatValue={amount} onRowClick={() => navigate('/ventas')} />
             </div>
@@ -502,7 +511,7 @@ export default function Dashboard() {
         <>
           <div className="mb-4">{renderStats(['revenue', 'sales', 'newClients', 'pending'])}</div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 items-stretch gap-3 mb-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 items-start gap-3 mb-4">
             <div className="lg:col-span-2 flex flex-col gap-3">
               <IncomeReportCard
                 sales={stats.fSales}
@@ -518,7 +527,7 @@ export default function Dashboard() {
             <SalesByEntityChart sales={stats.fSales} currency={currency} />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 items-stretch gap-3 mb-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 items-start gap-3 mb-4">
             <div className="lg:col-span-2 flex flex-col gap-3">
               <RecentSalesTable sales={stats.recentSales} formatValue={amount} onRowClick={() => navigate('/ventas')} />
             </div>
