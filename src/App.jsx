@@ -16,6 +16,7 @@ import Register from '@/pages/Register';
 import ForgotPassword from '@/pages/ForgotPassword';
 import ResetPassword from '@/pages/ResetPassword';
 import SupplierPublicStatus from '@/pages/SupplierPublicStatus';
+import OrderPublicStatus from '@/pages/OrderPublicStatus';
 import Onboarding from '@/pages/Onboarding';
 import Dashboard from '@/pages/Dashboard';
 import Leads from '@/pages/Leads';
@@ -104,6 +105,7 @@ function App() {
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/proveedor/:token" element={<SupplierPublicStatus />} />
+            <Route path="/pedido/:token" element={<OrderPublicStatus />} />
             <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
               <Route path="/*" element={<AuthenticatedApp />} />
             </Route>

@@ -259,6 +259,10 @@ export const ENTITY_TYPES = ['Banco','Billetera','Tarjeta','Fintech','Otros'];
 export const DEFAULT_BANKS = ['Santander','BBVA','Galicia','ICBC','HSBC','Macro','Nación','Provincia','Otros'];
 export const DEFAULT_WALLETS = ['Mercado Pago','Naranja X','Personal Pay','MODO','Ualá','Cuenta DNI','Otros'];
 export const SALE_STATUS = ['Pendiente','Confirmada','Cancelada'];
+// Entrega de productos tangibles — pasos que ve el cliente en el link
+// público de seguimiento (/pedido/:token), distinto del "estado de
+// situación" (Pendiente/Confirmada/Cancelada) de arriba.
+export const DELIVERY_STATUS_STEPS = ['Pedido recibido','Preparando','En camino','Entregado'];
 export const PAYMENT_STATUS = ['Pendiente','Parcial','Pagado','Vencido','Cancelado'];
 export const CLIENT_TYPES = ['Consumidor','Empresa'];
 

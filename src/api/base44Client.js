@@ -483,20 +483,26 @@ const fiscal = {
 // propios pedidos — ver supabase/functions/supplier-status. El token no es
 // el id del proveedor: así, filtrarlo nunca expone otros proveedores ni el
 // resto del CRM, y se puede invalidar sin tocar el registro del proveedor.
+// The deployed function's callable slug ended up as "swift-worker"
+// (auto-assigned by Supabase when it was created from the dashboard) even
+// though its display name is "supplier-status" — invoke() has to use the
+// real slug, not the label shown in the dashboard UI.
+async function callStatusFunction(body) {
+  const { data, error } = await supabase.functions.invoke('swift-worker', { body });
+  if (error) {
+    const message = await extractEdgeFunctionError(error, data, 'No se pudo cargar la información');
+    throw new Error(message);
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
 const publicSupplier = {
-  async getStatus(token) {
-    // The deployed function's callable slug ended up as "swift-worker"
-    // (auto-assigned by Supabase when it was created from the dashboard)
-    // even though its display name is "supplier-status" — invoke() has to
-    // use the real slug, not the label shown in the dashboard UI.
-    const { data, error } = await supabase.functions.invoke('swift-worker', { body: { token } });
-    if (error) {
-      const message = await extractEdgeFunctionError(error, data, 'No se pudo cargar la información');
-      throw new Error(message);
-    }
-    if (data?.error) throw new Error(data.error);
-    return data;
-  },
+  getStatus: (token) => callStatusFunction({ token }),
 };
 
-export const base44 = { entities, auth, integrations, users, admin, documents, fiscal, support, publicSupplier };
+const publicOrder = {
+  getStatus: (token) => callStatusFunction({ token, kind: 'order' }),
+};
+
+export const base44 = { entities, auth, integrations, users, admin, documents, fiscal, support, publicSupplier, publicOrder };

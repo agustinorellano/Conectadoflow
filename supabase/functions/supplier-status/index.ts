@@ -1,11 +1,18 @@
-// Conectado Flow — public "estado de situación" for one supplier.
+// Conectado Flow — public "estado de situación" pages, no login required.
 //
-// Called with no login at all (the supplier opens a link, not the app) —
-// so this must NOT go through PostgREST with the anon key (that would
-// need an RLS policy readable by anyone holding any valid-looking id,
-// which risks enumeration). Instead it uses the service role key to look
-// up the supplier by its own random share_token, and returns only that
-// supplier's own orders — never anything else in the organization.
+// Two lookups share this one function (the dashboard assigns a function's
+// real callable slug at creation time and it can't be changed after, so a
+// second function risks the exact same name/slug mismatch that bit us
+// with this one — safer to extend what's already deployed and working):
+//   - kind 'supplier' (default, for backwards compatibility): a supplier's
+//     own orders and balance — see ShareSupplierModal in SupplierDetail.jsx.
+//   - kind 'order': a client's own sale — delivery status, address (with a
+//     geocoded pin for a static map) and items/totals — see
+//     ShareOrderModal in Sales.jsx.
+// Both go through the service role key, never through PostgREST with the
+// anon key — that would need an RLS policy readable by anyone holding any
+// valid-looking id, which risks enumeration. Each token is its own random
+// value, not the row's id, so it can be rotated/revoked independently.
 //
 // Deploy with: supabase functions deploy supplier-status --no-verify-jwt
 // (--no-verify-jwt is required: there is no user session calling this).
@@ -30,16 +37,24 @@ function admin() {
   return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 }
 
-Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response(null, { headers: CORS_HEADERS });
-  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+// Free, no API key — Nominatim's usage policy just asks for a descriptive
+// User-Agent and no more than ~1 request/second, which a per-order lookup
+// like this comfortably stays under. Never throws: a bad/missing address
+// just means no map pin, not a broken page.
+async function geocode(address: string): Promise<{ lat: number; lon: number } | null> {
+  if (!address?.trim()) return null;
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(address)}`;
+    const res = await fetch(url, { headers: { 'User-Agent': 'ConectadoFlow-OrderTracking/1.0' } });
+    const results = await res.json();
+    const hit = results?.[0];
+    return hit ? { lat: parseFloat(hit.lat), lon: parseFloat(hit.lon) } : null;
+  } catch {
+    return null;
+  }
+}
 
-  const body = await req.json().catch(() => ({}));
-  const { token } = body;
-  if (!token || typeof token !== 'string') return json({ error: 'Falta el link' }, 400);
-
-  const db = admin();
-
+async function handleSupplier(db: ReturnType<typeof admin>, token: string) {
   const { data: supplier, error: supplierErr } = await db
     .from('suppliers')
     .select('id, name, company, organization_id')
@@ -73,4 +88,43 @@ Deno.serve(async (req: Request) => {
     orders: safeOrders,
     totals,
   });
+}
+
+async function handleOrder(db: ReturnType<typeof admin>, token: string) {
+  const { data: sale, error: saleErr } = await db
+    .from('sales')
+    .select('id, number, client_name, items, gross_amount, discount, tax, total_amount, collected_amount, balance, currency, delivery_status, delivery_address, date, organization_id')
+    .eq('share_token', token)
+    .maybeSingle();
+  if (saleErr) return json({ error: 'No se pudo cargar la información' }, 500);
+  if (!sale) return json({ error: 'Este link ya no es válido. Pedile a quien te vendió que te comparta uno nuevo.' }, 404);
+
+  const [{ data: config }, pin] = await Promise.all([
+    db.from('app_config').select('company_name').eq('organization_id', sale.organization_id).maybeSingle(),
+    geocode(sale.delivery_address),
+  ]);
+
+  return json({
+    order: {
+      number: sale.number, client_name: sale.client_name, date: sale.date,
+      items: sale.items || [], currency: sale.currency || 'ARS',
+      gross_amount: Number(sale.gross_amount) || 0, discount: Number(sale.discount) || 0, tax: Number(sale.tax) || 0,
+      total_amount: Number(sale.total_amount) || 0, collected_amount: Number(sale.collected_amount) || 0, balance: Number(sale.balance) || 0,
+      delivery_status: sale.delivery_status || 'Pedido recibido', delivery_address: sale.delivery_address || null,
+    },
+    companyName: config?.company_name || 'Conectado Flow',
+    pin,
+  });
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response(null, { headers: CORS_HEADERS });
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  const body = await req.json().catch(() => ({}));
+  const { token, kind } = body;
+  if (!token || typeof token !== 'string') return json({ error: 'Falta el link' }, 400);
+
+  const db = admin();
+  return kind === 'order' ? handleOrder(db, token) : handleSupplier(db, token);
 });

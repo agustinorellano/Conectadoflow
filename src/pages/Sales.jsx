@@ -18,7 +18,8 @@ import KpiCard from '@/components/KpiCard';
 import ProgressBar from '@/components/ProgressBar';
 import DateRangePicker from '@/components/DateRangePicker';
 import { StyledSelect } from '@/components/ui/styled-select';
-import { formatCurrency, formatDate, inPeriod, PAYMENT_METHODS, SALE_STATUS, isOverdue, CARD_TYPES, CARD_BRANDS, INSTALLMENT_OPTIONS, SALE_CHANNELS } from '@/lib/flowUtils';
+import { formatCurrency, formatDate, inPeriod, PAYMENT_METHODS, SALE_STATUS, DELIVERY_STATUS_STEPS, isOverdue, CARD_TYPES, CARD_BRANDS, INSTALLMENT_OPTIONS, SALE_CHANNELS } from '@/lib/flowUtils';
+import ShareOrderModal from '@/components/ShareOrderModal';
 import { useCommerce } from '@/lib/CommerceContext';
 import { cn } from '@/lib/utils';
 
@@ -66,6 +67,7 @@ export default function Sales() {
   const [showForm, setShowForm] = useState(false);
   const [editingSale, setEditingSale] = useState(null);
   const [docSale, setDocSale] = useState(null);
+  const [shareSale, setShareSale] = useState(null);
   const [invoicingId, setInvoicingId] = useState(null);
   const [invoiceError, setInvoiceError] = useState(null); // { saleId, message } | null
   const [expanded, setExpanded] = useState(null);
@@ -115,6 +117,11 @@ export default function Sales() {
       if (newStatus === 'Cancelada') await syncProductStock(products, s.items, []);
       else if (s.status === 'Cancelada') await syncProductStock(products, [], s.items);
     }
+    invalidate();
+  };
+
+  const updateDelivery = async (saleId, patch) => {
+    await base44.entities.Sale.update(saleId, patch);
     invalidate();
   };
 
@@ -389,6 +396,25 @@ export default function Sales() {
                               </div>
                               <PaymentPlan sale={s} payments={salePayments} currency={s.currency || currency} onPaid={invalidate} />
                             </div>
+                            {/* Entrega — para productos tangibles: estado de la entrega
+                                y el link público que puede abrir el cliente para seguirla. */}
+                            <div>
+                              <div className="flex items-center justify-between mb-2">
+                                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Entrega</p>
+                                <button onClick={() => setShareSale(s)} className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
+                                  <Share2 className="w-3 h-3" /> Compartir seguimiento
+                                </button>
+                              </div>
+                              <div className="flex flex-col sm:flex-row gap-2">
+                                <StyledSelect value={s.delivery_status || DELIVERY_STATUS_STEPS[0]} onChange={e => updateDelivery(s.id, { delivery_status: e.target.value })}
+                                  className="px-3 py-2 h-auto rounded-xl border border-input bg-background text-sm sm:w-48 shrink-0">
+                                  {DELIVERY_STATUS_STEPS.map(st => <option key={st} value={st}>{st}</option>)}
+                                </StyledSelect>
+                                <input defaultValue={s.delivery_address || ''} onBlur={e => e.target.value !== (s.delivery_address || '') && updateDelivery(s.id, { delivery_address: e.target.value })}
+                                  placeholder="Dirección de entrega (para el mapa en el link)"
+                                  className="flex-1 px-3.5 py-2 rounded-xl border border-input bg-background text-sm outline-none focus:ring-2 focus:ring-primary/30" />
+                              </div>
+                            </div>
                           </div>
                         </motion.div>
                       )}
@@ -403,6 +429,9 @@ export default function Sales() {
 
       <SaleForm open={showForm} onClose={closeForm} onSaved={invalidate} clients={clients} products={products} branches={branches} user={user} config={config} sale={editingSale} />
       <DocumentGeneratorModal client={docSale ? clients.find(c => c.id === docSale.client_id) : null} sale={docSale} onClose={() => setDocSale(null)} />
+      {/* Looked up fresh from `sales` (not the stale row captured on click) so
+          the modal shows the new share_token right after generating/revoking it. */}
+      <ShareOrderModal open={!!shareSale} onClose={() => setShareSale(null)} sale={shareSale && sales.find(x => x.id === shareSale.id)} onShared={invalidate} />
     </div>
   );
 }
