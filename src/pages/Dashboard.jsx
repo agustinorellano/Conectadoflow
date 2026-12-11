@@ -536,7 +536,13 @@ export default function Dashboard() {
                 onToggleChart={toggleIncomeChart}
               />
             </div>
-            <div className="h-full flex flex-col gap-3">
+            {/* Sin h-full acá: ese es un porcentaje de altura, y el
+                contenedor grid no tiene una altura "de afuera" contra la
+                que resolverlo — queda en su tamaño natural y rompe el
+                estirado. El estirado real lo da items-stretch del grid de
+                arriba (no es un porcentaje, es la caja final calculada), y
+                eso sí lo hereda bien el hijo flex-1 de abajo. */}
+            <div className="flex flex-col gap-3">
               <SalesByEntityChart sales={stats.fSales} currency={currency} />
               <div className="flex-1">{activityCard}</div>
             </div>
