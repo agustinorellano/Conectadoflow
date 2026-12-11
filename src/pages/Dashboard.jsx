@@ -45,13 +45,16 @@ const STAT_DEFS = [
     // naturally a %-of-something (cobrado vs. total), which is what makes
     // a ring meaningful instead of decorative.
     get: (stats, amount, navigate) => {
-      const collectedNum = Number(stats.collected) || 0;
+      // collectedTotal is lifetime, matching `pending` (also lifetime) —
+      // using the period-scoped `collected` here would mix a period total
+      // with a lifetime one and give a meaningless %.
+      const collectedNum = Number(stats.collectedTotal) || 0;
       const pendingNum = Number(stats.pending) || 0;
       const total = collectedNum + pendingNum;
       return {
         value: amount(stats.pending), onClick: () => navigate('/cobros'),
         pct: total > 0 ? (collectedNum / total) * 100 : 0,
-        collectedAmount: amount(stats.collected), pendingAmount: amount(stats.pending),
+        collectedAmount: amount(stats.collectedTotal), pendingAmount: amount(stats.pending),
       };
     } },
   { key: 'avgTicket', label: 'Ticket promedio', icon: Receipt, accent: '#0ea5e9',
@@ -237,6 +240,11 @@ export default function Dashboard() {
 
     const collected = fPayments.filter(p => p.status === 'Pagado' && inPeriod(p.paid_date || p.due_date, period)).reduce((s, p) => s + (Number(p.amount) || 0), 0);
     const pending = fPayments.filter(p => p.status === 'Pendiente' || p.status === 'Parcial').reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    // Lifetime (not period-filtered) — `collected` above is scoped to the
+    // selected period while `pending` never was, so pairing them in the
+    // "Por cobrar" ring would mix a period total with a lifetime total and
+    // give a meaningless %. This is the lifetime counterpart to `pending`.
+    const collectedTotal = fPayments.filter(p => p.status === 'Pagado').reduce((s, p) => s + (Number(p.amount) || 0), 0);
     const overdue = fPayments.filter(p => (p.status === 'Pendiente' || p.status === 'Parcial' || p.status === 'Vencido') && isOverdue(p.due_date)).reduce((s, p) => s + (Number(p.amount) || 0), 0);
     const inPipeline = fOpps.filter(o => !o.is_won && !o.is_lost).reduce((s, o) => s + (Number(o.amount) || 0), 0);
 
@@ -366,7 +374,7 @@ export default function Dashboard() {
 
     return {
       revenue, prevRevenue, salesCount, prevSalesCount, leadsCount, prevLeadsCount, avgTicket,
-      collected, pending, overdue, inPipeline, funnel, upcomingMeetings, pendingActivities, topClients,
+      collected, collectedTotal, pending, overdue, inPipeline, funnel, upcomingMeetings, pendingActivities, topClients,
       commerceBreakdown, branchBreakdown, visibleBranches, sellerBreakdown, topSeller, monthlyGoal, monthlyGoalIsEstimated, monthRevenue, fSales,
       topProduct, recentSales, totalProductsCount, staleClients, funnelRecommendation, channelSales,
     };
