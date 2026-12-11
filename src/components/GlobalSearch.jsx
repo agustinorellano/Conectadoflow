@@ -136,7 +136,7 @@ export default function GlobalSearch({ open, onClose }) {
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-3 mb-1">Documentos</p>
                   {results.documents.map(d => (
                     <Row key={d.id} icon={FileText} title={d.name} subtitle={d.type}
-                      onClick={() => { onClose(); navigate('/documentos'); }} />
+                      onClick={() => { onClose(); if (d.client_id) navigate(`/clientes/${d.client_id}`); }} />
                   ))}
                 </div>
               )}

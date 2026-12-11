@@ -9,6 +9,7 @@ import { googleCalendar } from '@/lib/googleCalendar';
 import SituationStatus from '@/components/SituationStatus';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import DocumentGeneratorModal from '@/components/DocumentGeneratorModal';
+import ClientFilesSection from '@/components/ClientFilesSection';
 import { CustomFieldsView } from '@/components/CustomFieldsSection';
 import Badge from '@/components/Badge';
 import Modal from '@/components/Modal';
@@ -172,6 +173,10 @@ export default function ClientDetail() {
             <Calendar className="w-4 h-4" /> Programar reunión
           </button>
         </div>
+      </div>
+
+      <div className="mt-6">
+        <ClientFilesSection client={client} />
       </div>
 
       {/* Timeline */}

@@ -25,13 +25,11 @@ import Pipeline from '@/pages/Pipeline';
 import Meetings from '@/pages/Meetings';
 import Sales from '@/pages/Sales';
 import Payments from '@/pages/Payments';
-import Documents from '@/pages/Documents';
 import Communication from '@/pages/Communication';
 import Analytics from '@/pages/Analytics';
 import Team from '@/pages/Team';
 import SettingsPage from '@/pages/Settings';
 import Profile from '@/pages/Profile';
-import Reports from '@/pages/Reports';
 import Products from '@/pages/Products';
 import Suppliers from '@/pages/Suppliers';
 import SupplierDetail from '@/pages/SupplierDetail';
@@ -73,14 +71,12 @@ const AuthenticatedApp = () => {
           <Route path="/reuniones" element={<Meetings />} />
           <Route path="/ventas" element={<Sales />} />
           <Route path="/cobros" element={<Payments />} />
-          <Route path="/documentos" element={<Documents />} />
           <Route path="/comunicacion" element={<Communication />} />
           <Route path="/analytics" element={<Analytics />} />
           <Route path="/equipo" element={<Team />} />
           <Route path="/configuracion" element={<SettingsPage />} />
           <Route path="/perfil" element={<Profile />} />
           <Route path="/reportar-problema" element={<ReportProblem />} />
-          <Route path="/reportes" element={<Reports />} />
           <Route path="/productos" element={<Products />} />
           <Route path="/proveedores" element={<Suppliers />} />
           <Route path="/proveedores/:id" element={<SupplierDetail />} />

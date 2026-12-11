@@ -1,9 +1,9 @@
 // Central role/permission matrix for the 4-role model. Mirrors what
 // supabase/migrations/0013_role_permissions.sql actually enforces at the
 // database level for data access — this file additionally gates which
-// PAGES each role can open, for routes (Analytics, Reportes, Equipo,
-// Configuración) that have no dedicated table of their own to lock down
-// at the RLS layer (they read data other pages legitimately need too).
+// PAGES each role can open, for routes (Analytics, Equipo, Configuración)
+// that have no dedicated table of their own to lock down at the RLS layer
+// (they read data other pages legitimately need too).
 
 export const ROLE_LABELS = {
   admin: 'Administrador',
@@ -20,14 +20,13 @@ export const ROLE_OPTIONS = [
 ];
 
 // Paths with no entry here are open to every role. Keep in sync with the
-// matrix shared with the user: Cobros/Analytics/Reportes closed to
-// Vendedor+Consulta, Equipo closed to Vendedor+Consulta, Configuración
-// admin-only. Costos muestra ganancia real y gastos — misma visibilidad
-// que Cobros/Analytics (admin+gerente), no toda la fuerza de ventas.
+// matrix shared with the user: Cobros/Analytics closed to Vendedor+Consulta,
+// Equipo closed to Vendedor+Consulta, Configuración admin-only. Costos
+// muestra ganancia real y gastos — misma visibilidad que Cobros/Analytics
+// (admin+gerente), no toda la fuerza de ventas.
 const PAGE_ROLES = {
   '/cobros': ['admin', 'manager'],
   '/analytics': ['admin', 'manager'],
-  '/reportes': ['admin', 'manager'],
   '/costos': ['admin', 'manager'],
   '/equipo': ['admin', 'manager'],
   '/configuracion': ['admin'],
@@ -58,9 +57,7 @@ export const PERMISSION_MATRIX = [
   { section: 'Productos', admin: 'full', manager: 'read', user: 'read', viewer: 'read' },
   { section: 'Reuniones', admin: 'full', manager: 'full', user: 'own', viewer: 'read' },
   { section: 'Comunicación', admin: 'full', manager: 'full', user: 'full', viewer: 'read' },
-  { section: 'Documentos', admin: 'full', manager: 'full', user: 'own', viewer: 'read' },
   { section: 'Analytics', admin: 'full', manager: 'full', user: 'none', viewer: 'none' },
-  { section: 'Reportes', admin: 'full', manager: 'full', user: 'none', viewer: 'none' },
   { section: 'Equipo', admin: 'full', manager: 'read', user: 'none', viewer: 'none' },
   { section: 'Configuración', admin: 'full', manager: 'none', user: 'none', viewer: 'none' },
 ];
