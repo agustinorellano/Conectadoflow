@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Truck, Plus, Pencil, Trash2, Package2, Wallet, Clock, Phone, Mail, PackageCheck, PackageSearch } from 'lucide-react';
+import { Truck, Plus, Pencil, Trash2, Package2, Wallet, Clock, Phone, Mail, PackageCheck, PackageSearch, CalendarClock, ArrowRight } from 'lucide-react';
 import { useData } from '@/lib/DataContext';
 import { useEntityList, useEntityMutations } from '@/lib/useEntityQuery';
 import Badge from '@/components/Badge';
@@ -27,6 +27,7 @@ export default function Suppliers() {
   const orderMutations = useEntityMutations('SupplierOrder');
 
   const [tab, setTab] = useState('pedidos');
+  const [onlyDelayed, setOnlyDelayed] = useState(false);
   const [supplierForm, setSupplierForm] = useState(null); // null | {} (new) | supplier (edit)
   const [orderForm, setOrderForm] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null); // { kind: 'supplier'|'order', item }
@@ -37,10 +38,15 @@ export default function Suppliers() {
   const kpis = useMemo(() => {
     const pending = orders.filter(o => o.status === 'Pendiente');
     const pendingPayment = orders.reduce((s, o) => s + Math.max(0, (Number(o.amount) || 0) - (Number(o.paid_amount) || 0)), 0);
+    // Ya venció la entrega estimada y nadie marcó el pedido como recibido —
+    // lo más accionable de esta página, antes sin ninguna alerta propia.
+    const today = new Date().toISOString().slice(0, 10);
+    const delayed = pending.filter(o => o.expected_date && o.expected_date < today);
     return {
       activeSuppliers: activeSuppliers.length,
       pendingOrders: pending.length,
       pendingPayment,
+      delayed,
     };
   }, [orders, activeSuppliers]);
 
@@ -79,31 +85,52 @@ export default function Suppliers() {
         </button>
       </div>
 
+      {kpis.delayed.length > 0 && (
+        <button onClick={() => { setTab('pedidos'); setOnlyDelayed(true); }}
+          className="w-full flex items-center gap-3 bg-destructive/10 border border-destructive/30 rounded-2xl p-3.5 sm:p-4 mb-4 text-left hover:bg-destructive/15 transition-colors">
+          <span className="w-9 h-9 rounded-xl bg-destructive/20 text-destructive flex items-center justify-center shrink-0">
+            <CalendarClock className="w-4 h-4" />
+          </span>
+          <p className="text-sm flex-1 min-w-0">
+            <span className="font-semibold">{kpis.delayed.length} pedido{kpis.delayed.length === 1 ? '' : 's'} demorado{kpis.delayed.length === 1 ? '' : 's'}</span>{' '}
+            ya pasó la fecha estimada de entrega y sigue{kpis.delayed.length === 1 ? '' : 'n'} sin marcarse como recibido.
+          </p>
+          <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0" />
+        </button>
+      )}
+
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
         <KpiCard label="Proveedores activos" value={kpis.activeSuppliers} icon={Truck} />
         <KpiCard label="Pedidos pendientes" value={kpis.pendingOrders} icon={PackageSearch} accent="hsl(var(--warning))" />
         <KpiCard label="Pendiente de pago" value={formatCurrency(kpis.pendingPayment, currency)} icon={Wallet} accent="hsl(var(--destructive))" />
       </div>
 
-      <div className="flex items-center gap-1.5 mb-5">
-        {[{ id: 'pedidos', label: 'Pedidos' }, { id: 'proveedores', label: 'Proveedores' }].map(t => (
-          <button key={t.id} onClick={() => setTab(t.id)}
-            className={cn('px-4 py-2 rounded-xl text-sm font-medium transition-colors',
-              tab === t.id ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-accent')}>
-            {t.label}
+      <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
+        <div className="flex items-center gap-1.5">
+          {[{ id: 'pedidos', label: 'Pedidos' }, { id: 'proveedores', label: 'Proveedores' }].map(t => (
+            <button key={t.id} onClick={() => setTab(t.id)}
+              className={cn('px-4 py-2 rounded-xl text-sm font-medium transition-colors',
+                tab === t.id ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-accent')}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {tab === 'pedidos' && onlyDelayed && (
+          <button onClick={() => setOnlyDelayed(false)} className="text-xs font-medium text-primary hover:underline">
+            Mostrando solo demorados — ver todos
           </button>
-        ))}
+        )}
       </div>
 
       {loading ? (
         <div className="text-center py-16 text-muted-foreground">Cargando…</div>
       ) : tab === 'pedidos' ? (
-        orders.length === 0 ? (
+        (onlyDelayed ? kpis.delayed : orders).length === 0 ? (
           <EmptyState icon={Package2} title="Sin pedidos todavía"
             subtitle={activeSuppliers.length === 0 ? 'Primero agregá un proveedor en la pestaña Proveedores.' : 'Registrá tu primer pedido para empezar a hacer seguimiento.'} />
         ) : (
           <div className="space-y-2.5">
-            {orders.map(o => (
+            {(onlyDelayed ? kpis.delayed : orders).map(o => (
               <div key={o.id} className="bg-card rounded-2xl border border-border card-shadow p-4">
                 <div className="flex items-start justify-between gap-3 flex-wrap mb-2">
                   <div className="min-w-[180px]">

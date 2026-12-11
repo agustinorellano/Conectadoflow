@@ -479,4 +479,20 @@ const fiscal = {
   },
 };
 
-export const base44 = { entities, auth, integrations, users, admin, documents, fiscal, support };
+// Link público (sin login) para que un proveedor vea el estado de sus
+// propios pedidos — ver supabase/functions/supplier-status. El token no es
+// el id del proveedor: así, filtrarlo nunca expone otros proveedores ni el
+// resto del CRM, y se puede invalidar sin tocar el registro del proveedor.
+const publicSupplier = {
+  async getStatus(token) {
+    const { data, error } = await supabase.functions.invoke('supplier-status', { body: { token } });
+    if (error) {
+      const message = await extractEdgeFunctionError(error, data, 'No se pudo cargar la información');
+      throw new Error(message);
+    }
+    if (data?.error) throw new Error(data.error);
+    return data;
+  },
+};
+
+export const base44 = { entities, auth, integrations, users, admin, documents, fiscal, support, publicSupplier };
