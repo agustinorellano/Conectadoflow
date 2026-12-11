@@ -13,7 +13,10 @@ function badgeLabel(name) {
   if (!clean) return '—';
   if (clean.length <= 10) return clean;
   const significant = clean.split(/\s+/).filter(w => !['de', 'la', 'el', 'los', 'las'].includes(w.toLowerCase()));
-  return (significant[0] || clean).slice(0, 10);
+  const word = significant[0] || clean;
+  // A plain 10-char slice of a single long word cut mid-syllable ("Transferencia"
+  // -> "Transferen") — this abbreviates at a shorter, cleaner cut instead.
+  return word.length <= 10 ? word : `${word.slice(0, 6)}.`;
 }
 
 export default function SalesByEntityChart({ sales, currency }) {

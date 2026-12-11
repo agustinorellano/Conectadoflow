@@ -17,8 +17,11 @@ export default function StatCard({ label, value, sublabel, variation: v, icon: I
   // (a product/client name) wraps onto 2 lines.
   const len = typeof value === 'string' ? value.length : String(value ?? '').length;
   const isLongText = len > 10;
+  // Truncated to one line (not line-clamp-2) so a long product/client name
+  // doesn't make this card taller than its row neighbor — the title
+  // attribute below still shows the full text on hover.
   const sizeClass = isLongText
-    ? 'text-sm sm:text-base leading-snug line-clamp-2'
+    ? 'text-sm sm:text-base leading-snug truncate'
     : len > 6
       ? 'text-base sm:text-xl leading-tight truncate'
       : 'text-lg sm:text-[26px] leading-none truncate';
