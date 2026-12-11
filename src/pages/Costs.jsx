@@ -366,11 +366,13 @@ export default function Costs() {
               const style = categoryStyle(r.category);
               const isPending = pendingRecurring.some(p => p.id === r.id);
               return (
-                <div key={r.id} className={cn('flex items-center gap-2 flex-wrap rounded-xl border border-border p-2.5', r.is_active === false && 'opacity-50')}>
-                  <span className={cn('px-2.5 py-1 rounded-full text-xs font-medium border shrink-0', style.chip)}>{r.category}</span>
+                <div key={r.id} className={cn('flex items-center gap-2.5 flex-wrap rounded-xl border border-border p-2.5', r.is_active === false && 'opacity-50')}>
+                  <span className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ background: style.color + '1a', color: style.color }}>
+                    <style.icon className="w-4 h-4" />
+                  </span>
                   <div className="flex-1 min-w-[120px]">
-                    {r.description && <p className="text-sm">{r.description}</p>}
-                    <p className="text-xs text-muted-foreground">Día {r.day_of_month} de cada mes{isPending && r.is_active !== false ? ' · pendiente este mes' : ''}</p>
+                    <p className="text-sm font-medium">{r.description || r.category}</p>
+                    <p className="text-xs text-muted-foreground">{r.category} · Día {r.day_of_month} de cada mes{isPending && r.is_active !== false ? ' · pendiente este mes' : ''}</p>
                   </div>
                   <p className="font-semibold text-sm shrink-0">{formatCurrency(r.amount, r.currency || currency)}</p>
                   <button onClick={() => recurringMutations.update.mutate({ id: r.id, is_active: r.is_active === false })}
