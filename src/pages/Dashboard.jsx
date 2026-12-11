@@ -13,7 +13,8 @@ import { useCommerce } from '@/lib/CommerceContext';
 import { useCurrencyRates } from '@/lib/useCurrencyRates';
 import { convertAmount } from '@/lib/currencyRates';
 import StatCard from '@/components/StatCard';
-import StatCircle from '@/components/StatCircle';
+import StatRing from '@/components/StatRing';
+import StatRow from '@/components/StatRow';
 import { StyledSelect } from '@/components/ui/styled-select';
 import Badge from '@/components/Badge';
 import SalesByEntityChart from '@/components/SalesByEntityChart';
@@ -40,7 +41,19 @@ const STAT_DEFS = [
   { key: 'leads', label: 'Leads', icon: UserPlus, accent: '#8b5cf6',
     get: (stats, amount, navigate) => ({ value: stats.leadsCount, variation: variation(stats.leadsCount, stats.prevLeadsCount), onClick: () => navigate('/leads') }) },
   { key: 'pending', label: 'Por cobrar', icon: Wallet, accent: '#f59e0b',
-    get: (stats, amount, navigate) => ({ value: amount(stats.pending), onClick: () => navigate('/cobros') }) },
+    // Extra fields only StatRing uses: Por cobrar is the one metric that's
+    // naturally a %-of-something (cobrado vs. total), which is what makes
+    // a ring meaningful instead of decorative.
+    get: (stats, amount, navigate) => {
+      const collectedNum = Number(stats.collected) || 0;
+      const pendingNum = Number(stats.pending) || 0;
+      const total = collectedNum + pendingNum;
+      return {
+        value: amount(stats.pending), onClick: () => navigate('/cobros'),
+        pct: total > 0 ? (collectedNum / total) * 100 : 0,
+        collectedAmount: amount(stats.collected), pendingAmount: amount(stats.pending),
+      };
+    } },
   { key: 'avgTicket', label: 'Ticket promedio', icon: Receipt, accent: '#0ea5e9',
     get: (stats, amount) => ({ value: amount(stats.avgTicket) }) },
   { key: 'topProduct', label: 'Más vendido', icon: Award, accent: '#ec4899',
@@ -430,22 +443,45 @@ export default function Dashboard() {
         </StyledSelect>
         <StatsPicker selected={statKeys} onToggle={toggleStat} />
       </div>
-      {/* auto-fit + minmax instead of a fixed grid-cols-3: in the admin/
-          gerente layout this row sits in the narrow side column (not the
-          full page width), and a fixed 3-up grid squeezed each card so
-          tight the label and value truncated mid-word. This wraps to 2 or
-          1 per row on its own once there isn't room for 3, at any width. */}
-      <div className={statShape === 'circle'
-        ? 'grid gap-2 justify-items-center [grid-template-columns:repeat(auto-fit,minmax(80px,1fr))]'
-        : 'grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(108px,1fr))]'}>
-        {statKeys.map(key => {
-          const def = STAT_DEFS.find(s => s.key === key);
-          if (!def) return null;
-          const { value, variation: v, sublabel, onClick } = def.get(stats, amount, navigate);
-          const StatComp = statShape === 'circle' ? StatCircle : StatCard;
-          return <StatComp key={key} label={def.label} value={value} variation={v} sublabel={sublabel} icon={def.icon} accent={def.accent} onClick={onClick} />;
-        })}
-      </div>
+      {statShape === 'circle' ? (
+        // "Por cobrar" (si está elegida) es la única métrica que es
+        // naturalmente un %-de-algo (cobrado vs. total), así que es la
+        // única que se dibuja como anillo grande — el resto va en filas
+        // simples al lado, no forzadas a un anillo que no significaría nada.
+        (() => {
+          const ringKey = statKeys.includes('pending') ? 'pending' : null;
+          const rowKeys = statKeys.filter(k => k !== ringKey);
+          return (
+            <div className="flex flex-col gap-2">
+              {ringKey && (() => {
+                const def = STAT_DEFS.find(s => s.key === ringKey);
+                const r = def.get(stats, amount, navigate);
+                return <StatRing label={def.label} value={r.value} pct={r.pct} collectedAmount={r.collectedAmount} pendingAmount={r.pendingAmount} icon={def.icon} accent={def.accent} onClick={r.onClick} />;
+              })()}
+              {rowKeys.map(key => {
+                const def = STAT_DEFS.find(s => s.key === key);
+                if (!def) return null;
+                const { value, variation: v, sublabel, onClick } = def.get(stats, amount, navigate);
+                return <StatRow key={key} label={def.label} value={value} variation={v} sublabel={sublabel} icon={def.icon} accent={def.accent} onClick={onClick} />;
+              })}
+            </div>
+          );
+        })()
+      ) : (
+        // auto-fit + minmax instead of a fixed grid-cols-3: in the admin/
+        // gerente layout this row sits in the narrow side column (not the
+        // full page width), and a fixed 3-up grid squeezed each card so
+        // tight the label and value truncated mid-word. This wraps to 2 or
+        // 1 per row on its own once there isn't room for 3, at any width.
+        <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(108px,1fr))]">
+          {statKeys.map(key => {
+            const def = STAT_DEFS.find(s => s.key === key);
+            if (!def) return null;
+            const { value, variation: v, sublabel, onClick } = def.get(stats, amount, navigate);
+            return <StatCard key={key} label={def.label} value={value} variation={v} sublabel={sublabel} icon={def.icon} accent={def.accent} onClick={onClick} />;
+          })}
+        </div>
+      )}
     </div>
   );
 
