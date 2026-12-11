@@ -514,12 +514,11 @@ export default function Dashboard() {
           <div className="mb-4">{renderStats(['avgTicket', 'sales', 'newClients', 'pending'])}</div>
 
           {/* La columna derecha apila dos tarjetas cortas (dona + actividad)
-              en vez de estirar una sola para igualar la altura del gráfico
-              de Ingresos. La columna se estira a la altura del gráfico
-              (items-stretch) para que el borde inferior quede alineado, pero
-              el espacio de sobra se reparte como separación entre las dos
-              tarjetas (justify-between) en vez de aire adentro de cada una. */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 items-stretch gap-3 mb-4">
+              bien juntas, en vez de estirar una sola o separarlas para
+              igualar la altura del gráfico de Ingresos — prioriza que no
+              quede aire entre ellas por sobre que el borde inferior alinee
+              exacto con el de su vecina. */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 items-start gap-3 mb-4">
             <div className="lg:col-span-2 flex flex-col gap-3">
               <IncomeReportCard
                 sales={stats.fSales}
@@ -532,7 +531,7 @@ export default function Dashboard() {
                 onToggleChart={toggleIncomeChart}
               />
             </div>
-            <div className="h-full flex flex-col justify-between gap-3">
+            <div className="flex flex-col gap-3">
               <SalesByEntityChart sales={stats.fSales} currency={currency} />
               {activityCard}
             </div>
