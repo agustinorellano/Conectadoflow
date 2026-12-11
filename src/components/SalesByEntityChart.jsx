@@ -55,7 +55,7 @@ export default function SalesByEntityChart({ sales, currency }) {
   const totalLabel = metric === 'revenue' ? formatCurrency(total, currency) : `${total} ventas`;
 
   return (
-    <div className="bg-card rounded-2xl border border-border card-shadow p-5 sm:p-6">
+    <div className="h-full flex flex-col bg-card rounded-2xl border border-border card-shadow p-5 sm:p-6">
       <div className="flex items-center justify-between mb-5">
         <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
           Ventas <span className="text-foreground">por entidad</span>
@@ -69,8 +69,12 @@ export default function SalesByEntityChart({ sales, currency }) {
           ))}
         </div>
       </div>
-      {data.length === 0 ? <p className="text-sm text-muted-foreground py-8 text-center">Sin datos de ventas</p> : (
-        <div className="flex items-center gap-5">
+      {data.length === 0 ? <p className="text-sm text-muted-foreground py-8 text-center flex-1 flex items-center justify-center">Sin datos de ventas</p> : (
+        // flex-1 + items-center: cuando esta tarjeta queda al lado de una más
+        // alta (el gráfico de Ingresos) y se estira a su altura, el contenido
+        // se centra en el espacio disponible en vez de quedar pegado arriba
+        // con un hueco vacío abajo.
+        <div className="flex-1 flex items-center gap-5">
           <div className="relative w-[128px] h-[128px] shrink-0">
             <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
               <circle cx="18" cy="18" r={R} fill="none" stroke="hsl(var(--border))" strokeWidth="4" />
