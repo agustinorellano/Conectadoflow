@@ -13,6 +13,8 @@ import { useCommerce } from '@/lib/CommerceContext';
 import { useCurrencyRates } from '@/lib/useCurrencyRates';
 import { convertAmount } from '@/lib/currencyRates';
 import StatCard from '@/components/StatCard';
+import StatCircle from '@/components/StatCircle';
+import { StyledSelect } from '@/components/ui/styled-select';
 import Badge from '@/components/Badge';
 import SalesByEntityChart from '@/components/SalesByEntityChart';
 import DashboardPills from '@/components/DashboardPills';
@@ -134,6 +136,14 @@ export default function Dashboard() {
     try { localStorage.setItem('cf_dashboard_stats', JSON.stringify(next)); } catch { /* ignore */ }
     return next;
   });
+  // Tarjetas o círculos — también elegible, no fijo a un solo diseño.
+  const [statShape, setStatShape] = useState(() => {
+    try { return localStorage.getItem('cf_dashboard_stat_shape') || 'card'; } catch { return 'card'; }
+  });
+  const changeStatShape = (value) => {
+    setStatShape(value);
+    try { localStorage.setItem('cf_dashboard_stat_shape', value); } catch { /* ignore */ }
+  };
   // Shared by every widget on the page (Ingresos, Ventas, Leads, Mejor
   // vendedor, Funnel) — the pills live inside IncomeReportCard, but
   // changing them now moves the whole dashboard's window, not just that
@@ -412,15 +422,21 @@ export default function Dashboard() {
   // siempre las 6 — el picker de la esquina deja cambiarlas.
   const statsGrid = (
     <div className="flex flex-col gap-2">
-      <div className="flex justify-end -mb-1">
+      <div className="flex items-center justify-end gap-1.5 -mb-1">
+        <StyledSelect value={statShape} onChange={e => changeStatShape(e.target.value)}
+          className="w-auto h-8 px-2.5 rounded-lg border-0 bg-secondary text-xs font-medium">
+          <option value="card">Tarjetas</option>
+          <option value="circle">Circular</option>
+        </StyledSelect>
         <StatsPicker selected={statKeys} onToggle={toggleStat} />
       </div>
-      <div className="grid grid-cols-3 gap-3">
+      <div className={statShape === 'circle' ? 'grid grid-cols-3 gap-2 justify-items-center' : 'grid grid-cols-3 gap-3'}>
         {statKeys.map(key => {
           const def = STAT_DEFS.find(s => s.key === key);
           if (!def) return null;
           const { value, variation: v, sublabel, onClick } = def.get(stats, amount, navigate);
-          return <StatCard key={key} label={def.label} value={value} variation={v} sublabel={sublabel} icon={def.icon} accent={def.accent} onClick={onClick} />;
+          const StatComp = statShape === 'circle' ? StatCircle : StatCard;
+          return <StatComp key={key} label={def.label} value={value} variation={v} sublabel={sublabel} icon={def.icon} accent={def.accent} onClick={onClick} />;
         })}
       </div>
     </div>
