@@ -12,11 +12,24 @@ const entities = Object.fromEntries(
 
 async function fetchProfile(authUser) {
   if (!authUser) return null;
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', authUser.id)
-    .maybeSingle();
+  // A real fetch failure (network blip, a token that was mid-refresh) used
+  // to be silently swallowed here (only `data` was read, never `error`),
+  // so it looked exactly like "this user has no profile row yet" — Layout
+  // then sent an already-onboarded user back to /onboarding, where
+  // clicking through it creates a brand-new organization. One retry rides
+  // out most transient failures; if it still errors, throw instead of
+  // pretending there's no profile, so the caller treats this as "couldn't
+  // confirm the session" (worst case: asked to log in again) rather than
+  // "no organization yet".
+  let profile, profileErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await supabase.from('profiles').select('*').eq('id', authUser.id).maybeSingle();
+    profile = res.data;
+    profileErr = res.error;
+    if (!profileErr) break;
+    if (attempt === 0) await new Promise(r => setTimeout(r, 400));
+  }
+  if (profileErr) throw profileErr;
   const meta = authUser.user_metadata || {};
 
   let organizationActive = true;
