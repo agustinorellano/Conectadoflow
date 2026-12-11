@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Receipt, Plus, Pencil, Trash2, TrendingUp, TrendingDown, Wallet, Repeat, Power, PowerOff, CalendarClock,
-  Home, Zap, Users, Package, Tag, ChevronDown, ListFilter, Info,
+  Home, Zap, Users, Package, Tag, ChevronDown, ListFilter, Info, Search, SlidersHorizontal,
 } from 'lucide-react';
 import { useData } from '@/lib/DataContext';
 import { base44 } from '@/api/base44Client';
@@ -144,10 +144,13 @@ export default function Costs() {
 
   // Filtros del listado (independientes del período, que ya acota qué
   // gastos entran en juego antes de llegar acá).
+  const [search, setSearch] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterType, setFilterType] = useState('all'); // all | recurring | extra
   const [sortBy, setSortBy] = useState('date-desc');
+  const hasActiveFilters = filterCategory !== 'all' || filterStatus !== 'all' || filterType !== 'all';
   const [collapsedCategories, setCollapsedCategories] = useState(() => new Set());
   const toggleCategoryCollapse = (cat) => setCollapsedCategories(prev => {
     const next = new Set(prev);
@@ -233,11 +236,13 @@ export default function Costs() {
   }, [fExpenses]);
 
   const displayExpenses = useMemo(() => {
+    const q = search.trim().toLowerCase();
     const filtered = fExpenses.filter(e => {
       if (filterCategory !== 'all' && (e.category || 'Otro') !== filterCategory) return false;
       if (filterStatus !== 'all' && (e.status || 'Pagado') !== filterStatus) return false;
       if (filterType === 'recurring' && !e.recurring_expense_id) return false;
       if (filterType === 'extra' && e.recurring_expense_id) return false;
+      if (q && !`${e.description || ''} ${e.category || ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
     return [...filtered].sort((a, b) => {
@@ -246,7 +251,7 @@ export default function Costs() {
       if (sortBy === 'amount-asc') return toBase(a.amount, a.currency) - toBase(b.amount, b.currency);
       return new Date(b.expense_date) - new Date(a.expense_date);
     });
-  }, [fExpenses, filterCategory, filterStatus, filterType, sortBy, rates, currency]);
+  }, [fExpenses, search, filterCategory, filterStatus, filterType, sortBy, rates, currency]);
 
   // Agrupados por categoría, con el total de cada grupo — el orden de
   // los grupos sigue el mismo criterio que "En qué gastaste más" (el que
@@ -400,32 +405,49 @@ export default function Costs() {
             <p className="text-sm font-semibold">Gastos recientes</p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <ListFilter className="w-4 h-4 text-muted-foreground shrink-0" />
-            <StyledSelect value={filterCategory} onChange={e => setFilterCategory(e.target.value)}
-              className="px-2.5 py-1.5 h-auto rounded-lg border border-input bg-background text-xs">
-              <option value="all">Todas las categorías</option>
-              {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
-            </StyledSelect>
-            <StyledSelect value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
-              className="px-2.5 py-1.5 h-auto rounded-lg border border-input bg-background text-xs">
-              <option value="all">Todos los estados</option>
-              <option value="Pagado">Pagado</option>
-              <option value="Pendiente">Pendiente</option>
-            </StyledSelect>
-            <StyledSelect value={filterType} onChange={e => setFilterType(e.target.value)}
-              className="px-2.5 py-1.5 h-auto rounded-lg border border-input bg-background text-xs">
-              <option value="all">Recurrentes y extraordinarios</option>
-              <option value="recurring">Solo recurrentes</option>
-              <option value="extra">Solo extraordinarios</option>
-            </StyledSelect>
-            <StyledSelect value={sortBy} onChange={e => setSortBy(e.target.value)}
-              className="px-2.5 py-1.5 h-auto rounded-lg border border-input bg-background text-xs ml-auto">
-              <option value="date-desc">Más recientes primero</option>
-              <option value="date-asc">Más antiguos primero</option>
-              <option value="amount-desc">Mayor monto primero</option>
-              <option value="amount-asc">Menor monto primero</option>
-            </StyledSelect>
+            <div className="relative flex-1 min-w-[160px]">
+              <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar por detalle o categoría…"
+                className="w-full pl-8 pr-3 py-2 rounded-lg border border-input bg-background text-sm outline-none focus:ring-2 focus:ring-primary/30" />
+            </div>
+            <button onClick={() => setShowFilters(v => !v)}
+              className={cn('inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border shrink-0 transition-colors',
+                showFilters || hasActiveFilters ? 'border-primary/40 text-primary bg-primary/5' : 'border-input hover:bg-accent')}>
+              <SlidersHorizontal className="w-3.5 h-3.5" /> Filtros{hasActiveFilters && ' •'}
+            </button>
           </div>
+          {/* Los selects de categoría/estado/tipo/orden se esconden detrás de
+              este botón, en vez de ocupar una fila fija siempre visible —
+              la búsqueda cubre el caso más común, esto queda para cuando
+              hace falta algo más puntual. */}
+          {showFilters && (
+            <div className="flex items-center gap-2 flex-wrap mt-2 pt-2 border-t border-border">
+              <StyledSelect value={filterCategory} onChange={e => setFilterCategory(e.target.value)}
+                className="px-2.5 py-1.5 h-auto rounded-lg border border-input bg-background text-xs">
+                <option value="all">Todas las categorías</option>
+                {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
+              </StyledSelect>
+              <StyledSelect value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
+                className="px-2.5 py-1.5 h-auto rounded-lg border border-input bg-background text-xs">
+                <option value="all">Todos los estados</option>
+                <option value="Pagado">Pagado</option>
+                <option value="Pendiente">Pendiente</option>
+              </StyledSelect>
+              <StyledSelect value={filterType} onChange={e => setFilterType(e.target.value)}
+                className="px-2.5 py-1.5 h-auto rounded-lg border border-input bg-background text-xs">
+                <option value="all">Recurrentes y extraordinarios</option>
+                <option value="recurring">Solo recurrentes</option>
+                <option value="extra">Solo extraordinarios</option>
+              </StyledSelect>
+              <StyledSelect value={sortBy} onChange={e => setSortBy(e.target.value)}
+                className="px-2.5 py-1.5 h-auto rounded-lg border border-input bg-background text-xs ml-auto">
+                <option value="date-desc">Más recientes primero</option>
+                <option value="date-asc">Más antiguos primero</option>
+                <option value="amount-desc">Mayor monto primero</option>
+                <option value="amount-asc">Menor monto primero</option>
+              </StyledSelect>
+            </div>
+          )}
         </div>
 
         {loading ? (
