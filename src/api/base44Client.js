@@ -485,7 +485,11 @@ const fiscal = {
 // resto del CRM, y se puede invalidar sin tocar el registro del proveedor.
 const publicSupplier = {
   async getStatus(token) {
-    const { data, error } = await supabase.functions.invoke('supplier-status', { body: { token } });
+    // The deployed function's callable slug ended up as "swift-worker"
+    // (auto-assigned by Supabase when it was created from the dashboard)
+    // even though its display name is "supplier-status" — invoke() has to
+    // use the real slug, not the label shown in the dashboard UI.
+    const { data, error } = await supabase.functions.invoke('swift-worker', { body: { token } });
     if (error) {
       const message = await extractEdgeFunctionError(error, data, 'No se pudo cargar la información');
       throw new Error(message);
