@@ -11,14 +11,25 @@ function Sparkline({ values, color }) {
   const min = Math.min(...values, 0);
   const range = max - min || 1;
   const w = 56, h = 20;
-  const points = values.map((v, i) => {
-    const x = (i / (values.length - 1)) * w;
-    const y = h - ((v - min) / range) * h;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ');
+  const pts = values.map((v, i) => [
+    (i / (values.length - 1)) * w,
+    h - ((v - min) / range) * h,
+  ]);
+  // Smoothed through the same real points (quadratic curve via midpoints),
+  // not a different line — straight polyline segments between sparse daily
+  // values read as jagged/broken; this just draws the same data with less
+  // visual noise.
+  let d = `M ${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) {
+    const [px, py] = pts[i - 1];
+    const [x, y] = pts[i];
+    const mx = (px + x) / 2, my = (py + y) / 2;
+    d += ` Q ${px.toFixed(1)},${py.toFixed(1)} ${mx.toFixed(1)},${my.toFixed(1)}`;
+    if (i === pts.length - 1) d += ` L ${x.toFixed(1)},${y.toFixed(1)}`;
+  }
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className="absolute right-3 bottom-3 w-14 h-5 opacity-80 pointer-events-none" preserveAspectRatio="none">
-      <polyline points={points} fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={d} fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

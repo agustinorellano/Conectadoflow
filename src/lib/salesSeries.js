@@ -68,10 +68,20 @@ export function buildPeriodSeries(sales, period, offsetWindows = 0) {
 // decorative KPI sparkline, not a labeled chart. Real daily values, not a
 // fabricated trend: a flat/empty result is a correct "nothing happened"
 // line rather than invented movement.
-export function buildTrailingValues(records, dateField, valueFn, days = 14) {
+//
+// `cumulative` sums each day's value with every day before it in the window
+// instead of plotting the raw per-day figure. Still 100% real data — just a
+// different (and for sparse day-by-day counts, much more readable) measure:
+// "clients so far this window" instead of "clients today", which for a small
+// business is mostly 0 with the occasional 1-2 and looks like noise, not a
+// trend, when plotted directly.
+export function buildTrailingValues(records, dateField, valueFn, days = 14, cumulative = false) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const start = new Date(today);
   start.setDate(start.getDate() - (days - 1));
-  return buildWindowSeries(records, dateField, valueFn, start, days);
+  const daily = buildWindowSeries(records, dateField, valueFn, start, days);
+  if (!cumulative) return daily;
+  let running = 0;
+  return daily.map(v => (running += v));
 }

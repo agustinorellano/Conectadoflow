@@ -170,8 +170,11 @@ export default function Dashboard() {
     // home screen.
     const notCancelledAll = fSales.filter(s => s.status !== 'Cancelada');
     const revenueSpark = buildTrailingValues(notCancelledAll, 'date', s => Number(s.total_amount) || 0);
-    const salesSpark = buildTrailingValues(notCancelledAll, 'date');
-    const newClientsSpark = buildTrailingValues(fClients, 'created_date');
+    // Cumulative, not per-day: a 14-day run of mostly-0/1 daily counts reads
+    // as noise on a sparkline, not a trend. The running total over the same
+    // real data is still honest and reads as actual progress.
+    const salesSpark = buildTrailingValues(notCancelledAll, 'date', null, 14, true);
+    const newClientsSpark = buildTrailingValues(fClients, 'created_date', null, 14, true);
 
     const collected = fPayments.filter(p => p.status === 'Pagado' && inPeriod(p.paid_date || p.due_date, period)).reduce((s, p) => s + (Number(p.amount) || 0), 0);
     const pending = fPayments.filter(p => p.status === 'Pendiente' || p.status === 'Parcial').reduce((s, p) => s + (Number(p.amount) || 0), 0);
