@@ -413,7 +413,7 @@ export default function Dashboard() {
   );
 
   const activityCard = (
-    <div className="h-full flex flex-col relative overflow-hidden bg-gradient-to-br from-primary/5 via-card to-card rounded-2xl border border-border card-shadow p-4 sm:p-5">
+    <div className="relative overflow-hidden bg-gradient-to-br from-primary/5 via-card to-card rounded-2xl border border-border card-shadow p-4 sm:p-5">
       {/* Misma decoración de fondo que el resto de los KPIs del dashboard
           (un degradé sutil + una curva de baja opacidad), para que esta
           tarjeta no se vea "plana" al lado de las demás. */}
@@ -426,11 +426,7 @@ export default function Dashboard() {
           Ver detalle <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>
-      {/* flex-1 + items-center: al lado de una tarjeta más alta (la tabla de
-          ventas recientes) esta se estira a su altura — el contenido se
-          centra en el espacio disponible en vez de quedar arriba con un
-          hueco vacío abajo. */}
-      <div className="relative flex-1 grid grid-cols-2 content-center gap-3.5">
+      <div className="relative grid grid-cols-2 gap-3.5">
         <div className="flex items-center gap-2.5">
           <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#8b5cf61a', color: '#8b5cf6' }}><UserPlus className="w-4 h-4" /></span>
           <div className="min-w-0"><p className="text-base font-bold leading-none">{variation(stats.newClientsCount, stats.prevNewClientsCount) >= 0 ? '+' : ''}{variation(stats.newClientsCount, stats.prevNewClientsCount).toFixed(1).replace('.', ',')}%</p><p className="text-[11px] text-muted-foreground truncate">Nuevos clientes</p></div>
@@ -504,7 +500,7 @@ export default function Dashboard() {
           {/* Sin "Ingresos" (facturación de la empresa) — un vendedor no la ve. */}
           <div className="mb-4">{renderStats(['sales', 'newClients', 'pending'])}</div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 items-stretch gap-3 mb-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 items-start gap-3 mb-4">
             <div className="lg:col-span-2 flex flex-col gap-3">
               <RecentSalesTable sales={stats.recentSales} formatValue={amount} onRowClick={() => navigate('/ventas')} />
             </div>
@@ -515,7 +511,11 @@ export default function Dashboard() {
         <>
           <div className="mb-4">{renderStats(['revenue', 'sales', 'newClients', 'pending'])}</div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 items-stretch gap-3 mb-4">
+          {/* La columna derecha apila dos tarjetas cortas (dona + actividad)
+              en vez de estirar una sola para igualar la altura del gráfico
+              de Ingresos — así no queda ninguna tarjeta con aire de sobra
+              adentro, y las alturas terminan pareja "solas". */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 items-start gap-3 mb-4">
             <div className="lg:col-span-2 flex flex-col gap-3">
               <IncomeReportCard
                 sales={stats.fSales}
@@ -528,14 +528,14 @@ export default function Dashboard() {
                 onToggleChart={toggleIncomeChart}
               />
             </div>
-            <SalesByEntityChart sales={stats.fSales} currency={currency} />
+            <div className="flex flex-col gap-3">
+              <SalesByEntityChart sales={stats.fSales} currency={currency} />
+              {activityCard}
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 items-stretch gap-3 mb-4">
-            <div className="lg:col-span-2 flex flex-col gap-3">
-              <RecentSalesTable sales={stats.recentSales} formatValue={amount} onRowClick={() => navigate('/ventas')} />
-            </div>
-            {activityCard}
+          <div className="mb-4">
+            <RecentSalesTable sales={stats.recentSales} formatValue={amount} onRowClick={() => navigate('/ventas')} />
           </div>
         </>
       )}
