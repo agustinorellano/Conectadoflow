@@ -415,7 +415,7 @@ export default function Dashboard() {
   );
 
   const activityCard = (
-    <div className="relative overflow-hidden bg-gradient-to-br from-primary/5 via-card to-card rounded-2xl border border-border card-shadow p-4 sm:p-5">
+    <div className="h-full flex flex-col relative overflow-hidden bg-gradient-to-br from-primary/5 via-card to-card rounded-2xl border border-border card-shadow p-4 sm:p-5">
       {/* Misma decoración de fondo que el resto de los KPIs del dashboard
           (un degradé sutil + una curva de baja opacidad), para que esta
           tarjeta no se vea "plana" al lado de las demás. */}
@@ -428,7 +428,11 @@ export default function Dashboard() {
           Ver detalle <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>
-      <div className="relative grid grid-cols-2 gap-3.5">
+      {/* flex-1 + content-center: esta tarjeta se estira para absorber el
+          espacio que sobra debajo de la dona (así la columna termina a la
+          misma altura que el gráfico de Ingresos), y el contenido se centra
+          en vez de quedar pegado arriba con todo el hueco abajo. */}
+      <div className="relative flex-1 grid grid-cols-2 content-center gap-3.5">
         <div className="flex items-center gap-2.5">
           <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#8b5cf61a', color: '#8b5cf6' }}><UserPlus className="w-4 h-4" /></span>
           <div className="min-w-0"><p className="text-base font-bold leading-none">{variation(stats.newClientsCount, stats.prevNewClientsCount) >= 0 ? '+' : ''}{variation(stats.newClientsCount, stats.prevNewClientsCount).toFixed(1).replace('.', ',')}%</p><p className="text-[11px] text-muted-foreground truncate">Nuevos clientes</p></div>
@@ -514,11 +518,12 @@ export default function Dashboard() {
           <div className="mb-4">{renderStats(['avgTicket', 'sales', 'newClients', 'pending'])}</div>
 
           {/* La columna derecha apila dos tarjetas cortas (dona + actividad)
-              bien juntas, en vez de estirar una sola o separarlas para
-              igualar la altura del gráfico de Ingresos — prioriza que no
-              quede aire entre ellas por sobre que el borde inferior alinee
-              exacto con el de su vecina. */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 items-start gap-3 mb-4">
+              bien juntas (gap chico, sin separarlas), y la columna entera se
+              estira a la altura del gráfico de Ingresos — pero en vez de
+              repartir ese espacio de sobra como aire ENTRE las tarjetas,
+              se lo queda la de abajo (Actividad comercial, que centra su
+              contenido) para que no quede hueco visible al final. */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 items-stretch gap-3 mb-4">
             <div className="lg:col-span-2 flex flex-col gap-3">
               <IncomeReportCard
                 sales={stats.fSales}
@@ -531,9 +536,9 @@ export default function Dashboard() {
                 onToggleChart={toggleIncomeChart}
               />
             </div>
-            <div className="flex flex-col gap-3">
+            <div className="h-full flex flex-col gap-3">
               <SalesByEntityChart sales={stats.fSales} currency={currency} />
-              {activityCard}
+              <div className="flex-1">{activityCard}</div>
             </div>
           </div>
 
