@@ -41,14 +41,28 @@ function admin() {
 // User-Agent and no more than ~1 request/second, which a per-order lookup
 // like this comfortably stays under. Never throws: a bad/missing address
 // just means no map pin, not a broken page.
+//
+// Argentine addresses often carry a CPA postal code (letter + 4 digits +
+// 3 letters, e.g. "B1712BEW") that Nominatim's free-text parser doesn't
+// recognize as a postal code and can fail to match on — so this tries the
+// address as given first, then again with that token stripped.
+async function geocodeOnce(query: string): Promise<{ lat: number; lon: number } | null> {
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ar&q=${encodeURIComponent(query)}`;
+  const res = await fetch(url, { headers: { 'User-Agent': 'ConectadoFlow-OrderTracking/1.0 (soporte@conectadoflow.app)' } });
+  if (!res.ok) return null;
+  const results = await res.json();
+  const hit = results?.[0];
+  return hit ? { lat: parseFloat(hit.lat), lon: parseFloat(hit.lon) } : null;
+}
+
 async function geocode(address: string): Promise<{ lat: number; lon: number } | null> {
   if (!address?.trim()) return null;
   try {
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(address)}`;
-    const res = await fetch(url, { headers: { 'User-Agent': 'ConectadoFlow-OrderTracking/1.0' } });
-    const results = await res.json();
-    const hit = results?.[0];
-    return hit ? { lat: parseFloat(hit.lat), lon: parseFloat(hit.lon) } : null;
+    const direct = await geocodeOnce(address);
+    if (direct) return direct;
+    const withoutCpa = address.replace(/\b[A-Z]\d{4}[A-Z]{3}\b/gi, '').replace(/\s{2,}/g, ' ').trim();
+    if (withoutCpa && withoutCpa !== address) return await geocodeOnce(withoutCpa);
+    return null;
   } catch {
     return null;
   }
