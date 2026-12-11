@@ -2,11 +2,31 @@ import React from 'react';
 import { TrendingUp, TrendingDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-// Compact stat card matching the reference layout exactly: icon circle +
-// label on top, big number and a small delta pill inline beside it (not
-// stacked) on the row below. No accent bar, no sparkline — intentionally
-// plainer than KpiCard, used only for this specific row.
-export default function StatCard({ label, value, sublabel, variation: v, icon: Icon, accent, onClick }) {
+// Small decorative trend line from real trailing-day values (not invented
+// movement) — flat or empty data draws a flat/empty line, it doesn't fake
+// a slope. Values are normalized to the viewBox height only, no axis.
+function Sparkline({ values, color }) {
+  if (!values || values.length < 2) return null;
+  const max = Math.max(...values, 1);
+  const min = Math.min(...values, 0);
+  const range = max - min || 1;
+  const w = 56, h = 20;
+  const points = values.map((v, i) => {
+    const x = (i / (values.length - 1)) * w;
+    const y = h - ((v - min) / range) * h;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="absolute right-3 bottom-3 w-14 h-5 opacity-80 pointer-events-none" preserveAspectRatio="none">
+      <polyline points={points} fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+// Compact stat card: icon + label on top, big number and a small delta
+// pill inline beside it on the row below, with an optional trailing-day
+// sparkline tucked in the bottom-right corner.
+export default function StatCard({ label, value, sublabel, variation: v, icon: Icon, accent, onClick, sparkline }) {
   const positive = v >= 0;
   // A binary "short or long" cutoff made sibling cards in the same row
   // look mismatched: "$181.500" (8 chars) rendered at the full 26px size
@@ -29,13 +49,14 @@ export default function StatCard({ label, value, sublabel, variation: v, icon: I
     <div
       onClick={onClick}
       className={cn(
-        'bg-card rounded-2xl border border-border p-3 sm:p-4 flex flex-col gap-2 sm:gap-3 min-w-0',
+        'relative bg-card rounded-2xl border border-border p-3 sm:p-4 flex flex-col gap-2 sm:gap-3 min-w-0 overflow-hidden',
         onClick && 'cursor-pointer hover:border-primary/30 transition-colors'
       )}
     >
+      {sparkline && <Sparkline values={sparkline} color={accent || 'hsl(var(--primary))'} />}
       <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
         {Icon && (
-          <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0" style={accent ? { background: accent + '1a', color: accent } : { background: 'hsl(var(--primary-soft))', color: 'hsl(var(--primary))' }}>
+          <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0" style={accent ? { background: accent + '1a', color: accent } : { background: 'hsl(var(--primary-soft))', color: 'hsl(var(--primary))' }}>
             <Icon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
           </span>
         )}

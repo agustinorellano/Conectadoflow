@@ -4,7 +4,8 @@ import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import {
   ShoppingCart, UserPlus, Wallet, Package, Award,
-  ArrowRight, CheckCircle2, Circle, Store, Eye, EyeOff, Trophy, Calendar, BellRing, MapPin, Receipt, Share2, Plus, Check, LayoutGrid, Settings2, X,
+  ArrowRight, CheckCircle2, Circle, Store, Eye, EyeOff, Trophy, Calendar, BellRing, MapPin, Receipt, Share2, Plus, Check, LayoutGrid,
+  TrendingUp as TrendingUpIcon, CheckCircle, CalendarCheck2, X as XIcon,
 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { useData } from '@/lib/DataContext';
@@ -13,9 +14,6 @@ import { useCommerce } from '@/lib/CommerceContext';
 import { useCurrencyRates } from '@/lib/useCurrencyRates';
 import { convertAmount } from '@/lib/currencyRates';
 import StatCard from '@/components/StatCard';
-import StatRing from '@/components/StatRing';
-import StatRow from '@/components/StatRow';
-import { StyledSelect } from '@/components/ui/styled-select';
 import Badge from '@/components/Badge';
 import SalesByEntityChart from '@/components/SalesByEntityChart';
 import DashboardPills from '@/components/DashboardPills';
@@ -24,85 +22,30 @@ import IncomeReportCard from '@/components/IncomeReportCard';
 import RecentSalesTable from '@/components/RecentSalesTable';
 import DateWeatherWidget from '@/components/DateWeatherWidget';
 import ProgressBar from '@/components/ProgressBar';
+import { buildTrailingValues } from '@/lib/salesSeries';
 import {
   formatCurrency, formatDateTime, inPeriod, previousPeriodAmount,
   variation, daysUntil, isOverdue, isStaleClient, STALE_CONTACT_DAYS,
 } from '@/lib/flowUtils';
 import { cn } from '@/lib/utils';
 
-// Las 6 métricas disponibles para la fila de stat cards — el usuario elige
-// hasta MAX_STATS de estas (ver StatsPicker), en vez de ver siempre las 6.
-// `get` arma lo que StatCard necesita a partir de `stats`/`amount`/`navigate`
-// (ya calculados en el componente) para no duplicar esa lógica acá.
-const MAX_STATS = 3;
+// 4 tarjetas fijas (no elegibles) con sparkline de los últimos 14 días real
+// — no inventado — salvo "Por cobrar", que es una foto del saldo actual,
+// no un flujo en el tiempo, así que no lleva sparkline.
 const STAT_DEFS = [
-  { key: 'sales', label: 'Ventas', icon: ShoppingCart, accent: '#22c55e',
-    get: (stats, amount, navigate) => ({ value: stats.salesCount, variation: variation(stats.salesCount, stats.prevSalesCount), onClick: () => navigate('/ventas') }) },
-  { key: 'leads', label: 'Leads', icon: UserPlus, accent: '#8b5cf6',
-    get: (stats, amount, navigate) => ({ value: stats.leadsCount, variation: variation(stats.leadsCount, stats.prevLeadsCount), onClick: () => navigate('/leads') }) },
+  { key: 'revenue', label: 'Ingresos', icon: TrendingUpIcon, accent: '#465BE8',
+    get: (stats, amount, navigate) => ({ value: amount(stats.revenue), variation: variation(stats.revenue, stats.prevRevenue), sparkline: stats.revenueSpark, onClick: () => navigate('/ventas') }) },
+  { key: 'sales', label: 'Ventas realizadas', icon: ShoppingCart, accent: '#22c55e',
+    get: (stats, amount, navigate) => ({ value: stats.salesCount, variation: variation(stats.salesCount, stats.prevSalesCount), sparkline: stats.salesSpark, onClick: () => navigate('/ventas') }) },
+  { key: 'newClients', label: 'Nuevos clientes', icon: UserPlus, accent: '#8b5cf6',
+    get: (stats, amount, navigate) => ({ value: stats.newClientsCount, variation: variation(stats.newClientsCount, stats.prevNewClientsCount), sparkline: stats.newClientsSpark, onClick: () => navigate('/clientes') }) },
   { key: 'pending', label: 'Por cobrar', icon: Wallet, accent: '#f59e0b',
-    // Extra fields only StatRing uses: Por cobrar is the one metric that's
-    // naturally a %-of-something (cobrado vs. total), which is what makes
-    // a ring meaningful instead of decorative.
     get: (stats, amount, navigate) => {
-      // collectedTotal is lifetime, matching `pending` (also lifetime) —
-      // using the period-scoped `collected` here would mix a period total
-      // with a lifetime one and give a meaningless %.
-      const collectedNum = Number(stats.collectedTotal) || 0;
-      const pendingNum = Number(stats.pending) || 0;
-      const total = collectedNum + pendingNum;
-      return {
-        value: amount(stats.pending), onClick: () => navigate('/cobros'),
-        pct: total > 0 ? (collectedNum / total) * 100 : 0,
-        collectedAmount: amount(stats.collectedTotal), pendingAmount: amount(stats.pending),
-      };
+      const total = (Number(stats.collectedTotal) || 0) + (Number(stats.pending) || 0);
+      const pct = total > 0 ? Math.round((Number(stats.collectedTotal) / total) * 100) : 0;
+      return { value: amount(stats.pending), sublabel: `${pct}% del total`, onClick: () => navigate('/cobros') };
     } },
-  { key: 'avgTicket', label: 'Ticket promedio', icon: Receipt, accent: '#0ea5e9',
-    get: (stats, amount) => ({ value: amount(stats.avgTicket) }) },
-  { key: 'topProduct', label: 'Más vendido', icon: Award, accent: '#ec4899',
-    get: (stats) => ({ value: stats.topProduct?.name ?? '—', sublabel: stats.topProduct ? `${stats.topProduct.units} unidad${stats.topProduct.units === 1 ? '' : 'es'}` : null }) },
-  { key: 'products', label: 'Productos', icon: Package, accent: '#465BE8',
-    get: (stats, amount, navigate) => ({ value: stats.totalProductsCount, onClick: () => navigate('/productos') }) },
 ];
-
-// Panel para elegir hasta MAX_STATS de las 6 — mismo patrón visual que
-// OptionalWidgetsBar (chips con check/plus), pero acá deshabilita el resto
-// de las opciones apenas se llega al tope en vez de dejar agregar todas.
-function StatsPicker({ selected, onToggle }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="relative shrink-0">
-      <button onClick={() => setOpen(o => !o)} title="Elegir métricas"
-        className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground">
-        <Settings2 className="w-4 h-4" />
-      </button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-9 z-20 w-64 bg-card rounded-2xl border border-border card-shadow p-3.5">
-            <div className="flex items-center justify-between mb-2.5">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Elegir métricas ({selected.length}/{MAX_STATS})</p>
-              <button onClick={() => setOpen(false)} className="w-5 h-5 rounded flex items-center justify-center text-muted-foreground hover:text-foreground"><X className="w-3.5 h-3.5" /></button>
-            </div>
-            <div className="space-y-1">
-              {STAT_DEFS.map(s => {
-                const checked = selected.includes(s.key);
-                const disabled = !checked && selected.length >= MAX_STATS;
-                return (
-                  <label key={s.key} className={cn('flex items-center gap-2.5 p-2 rounded-xl text-sm', disabled ? 'opacity-40' : 'cursor-pointer hover:bg-accent/50')}>
-                    <input type="checkbox" checked={checked} disabled={disabled} onChange={() => onToggle(s.key)} className="accent-primary w-3.5 h-3.5" />
-                    <s.icon className="w-3.5 h-3.5 shrink-0" style={{ color: s.accent }} />
-                    {s.label}
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
 
 export default function Dashboard() {
   const { config } = useData();
@@ -138,28 +81,9 @@ export default function Dashboard() {
     try { localStorage.setItem('cf_dashboard_widgets', JSON.stringify([...next])); } catch { /* ignore */ }
     return next;
   });
-  // Qué 3 stat cards se muestran — elegible por usuario (mismo criterio que
-  // visibleWidgets arriba: preferencia de pantalla, no un dato de negocio).
-  const [statKeys, setStatKeys] = useState(() => {
-    try {
-      const raw = localStorage.getItem('cf_dashboard_stats');
-      const saved = raw ? JSON.parse(raw) : null;
-      return Array.isArray(saved) && saved.length ? saved : ['sales', 'pending', 'avgTicket'];
-    } catch { return ['sales', 'pending', 'avgTicket']; }
+  const [dismissedStaleSignature, setDismissedStaleSignature] = useState(() => {
+    try { return localStorage.getItem('cf_dismissed_stale_alert') || ''; } catch { return ''; }
   });
-  const toggleStat = (key) => setStatKeys(prev => {
-    const next = prev.includes(key) ? prev.filter(k => k !== key) : prev.length < MAX_STATS ? [...prev, key] : prev;
-    try { localStorage.setItem('cf_dashboard_stats', JSON.stringify(next)); } catch { /* ignore */ }
-    return next;
-  });
-  // Tarjetas o círculos — también elegible, no fijo a un solo diseño.
-  const [statShape, setStatShape] = useState(() => {
-    try { return localStorage.getItem('cf_dashboard_stat_shape') || 'card'; } catch { return 'card'; }
-  });
-  const changeStatShape = (value) => {
-    setStatShape(value);
-    try { localStorage.setItem('cf_dashboard_stat_shape', value); } catch { /* ignore */ }
-  };
   // Shared by every widget on the page (Ingresos, Ventas, Leads, Mejor
   // vendedor, Funnel) — the pills live inside IncomeReportCard, but
   // changing them now moves the whole dashboard's window, not just that
@@ -236,7 +160,18 @@ export default function Dashboard() {
     const periodLeads = fLeads.filter(l => inPeriod(l.created_date, period));
     const leadsCount = periodLeads.length;
     const prevLeadsCount = previousPeriodAmount(fLeads, 'created_date', '1', period);
+    const newClientsCount = fClients.filter(c => inPeriod(c.created_date, period)).length;
+    const prevNewClientsCount = previousPeriodAmount(fClients, 'created_date', '1', period);
     const avgTicket = salesCount ? revenue / salesCount : 0;
+
+    // Real trailing-14-day values for the top stat cards' sparklines —
+    // independent of the period selector above (a quick glance, not tied
+    // to 1d/7d/30d/etc.), same as the little sparkline on a bank app's
+    // home screen.
+    const notCancelledAll = fSales.filter(s => s.status !== 'Cancelada');
+    const revenueSpark = buildTrailingValues(notCancelledAll, 'date', s => Number(s.total_amount) || 0);
+    const salesSpark = buildTrailingValues(notCancelledAll, 'date');
+    const newClientsSpark = buildTrailingValues(fClients, 'created_date');
 
     const collected = fPayments.filter(p => p.status === 'Pagado' && inPeriod(p.paid_date || p.due_date, period)).reduce((s, p) => s + (Number(p.amount) || 0), 0);
     const pending = fPayments.filter(p => p.status === 'Pendiente' || p.status === 'Parcial').reduce((s, p) => s + (Number(p.amount) || 0), 0);
@@ -341,6 +276,15 @@ export default function Dashboard() {
     const sellerBreakdown = Object.values(sellerMap).sort((a, b) => b.revenue - a.revenue);
     const topSeller = sellerBreakdown[0] || null;
 
+    // Para "Actividad comercial": % de oportunidades del período que se
+    // ganaron. fOpps.length, no el conteo por etapa del funnel de abajo —
+    // ese cuenta una oportunidad ganada dos veces (en su etapa original Y
+    // en "Ganado"), acá necesitamos el total real de oportunidades.
+    const periodOpps = fOpps.filter(o => inPeriod(o.created_date, period));
+    const wonOpps = periodOpps.filter(o => o.is_won).length;
+    const conversionRate = periodOpps.length > 0 ? (wonOpps / periodOpps.length) * 100 : 0;
+    const followUpsCount = upcomingMeetings.length + pendingActivities.length;
+
     // Meta mensual always tracks the calendar month, independent of the
     // shared period selector above — a monthly target compared against a
     // "last 7 days" revenue would always look broken regardless of label.
@@ -374,8 +318,9 @@ export default function Dashboard() {
 
     return {
       revenue, prevRevenue, salesCount, prevSalesCount, leadsCount, prevLeadsCount, avgTicket,
+      newClientsCount, prevNewClientsCount, revenueSpark, salesSpark, newClientsSpark,
       collected, collectedTotal, pending, overdue, inPipeline, funnel, upcomingMeetings, pendingActivities, topClients,
-      commerceBreakdown, branchBreakdown, visibleBranches, sellerBreakdown, topSeller, monthlyGoal, monthlyGoalIsEstimated, monthRevenue, fSales,
+      commerceBreakdown, branchBreakdown, visibleBranches, sellerBreakdown, topSeller, conversionRate, followUpsCount, monthlyGoal, monthlyGoalIsEstimated, monthRevenue, fSales,
       topProduct, recentSales, totalProductsCount, staleClients, funnelRecommendation, channelSales,
     };
   }, [data, period, filterByCommerce, commerces, config, rates, currency, user]);
@@ -393,11 +338,16 @@ export default function Dashboard() {
   // "Por comercio"/"Por sucursal" exponen facturación — mismo criterio que
   // ya aplica a Ingresos: solo admin/gerente, nunca vendedor (arriba) ni
   // viewer. Cada pill además solo aparece si hay algo que mostrar en ella.
+  // "Por vendedor" solo tiene sentido en modo equipo (en modo independiente
+  // hay un solo vendedor, comparar es ruido) — mismo criterio que
+  // showTopSeller más abajo. Antes aparecía siempre, incluso en
+  // independiente, donde clickearla no mostraba nada (sellerBreakdown vacío
+  // o un solo nombre) y parecía un filtro roto.
   const dashboardViews = [
     { key: 'general', label: 'General' },
     ...(commerces.length > 1 ? [{ key: 'commerce', label: 'Por comercio' }] : []),
     ...(stats.visibleBranches?.length > 0 ? [{ key: 'branch', label: 'Por sucursal' }] : []),
-    { key: 'seller', label: 'Por vendedor' },
+    ...(config?.mode === 'Equipo' ? [{ key: 'seller', label: 'Por vendedor' }] : []),
   ];
 
   const tasksCard = (
@@ -439,57 +389,49 @@ export default function Dashboard() {
     </div>
   );
 
-  // Simplificado a las 3 que el usuario eligió (statKeys) en vez de mostrar
-  // siempre las 6 — el picker de la esquina deja cambiarlas.
-  const statsGrid = (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-end gap-1.5 -mb-1">
-        <StyledSelect value={statShape} onChange={e => changeStatShape(e.target.value)}
-          className="w-auto h-8 px-2.5 rounded-lg border-0 bg-secondary text-xs font-medium">
-          <option value="card">Tarjetas</option>
-          <option value="circle">Circular</option>
-        </StyledSelect>
-        <StatsPicker selected={statKeys} onToggle={toggleStat} />
+  // Fila de stat cards para un set fijo de keys de STAT_DEFS — admin/gerente
+  // ve las 4 (incluye Ingresos/facturación); un vendedor no ve facturación
+  // de la empresa (mismo criterio que el resto del dashboard), así que arma
+  // su fila sin esa card.
+  const staleClientsSignature = stats.staleClients.map(c => c.id).sort().join(',');
+  const dismissStaleAlert = () => {
+    try { localStorage.setItem('cf_dismissed_stale_alert', staleClientsSignature); } catch { /* ignore */ }
+    setDismissedStaleSignature(staleClientsSignature);
+  };
+  const renderStats = (keys) => (
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {keys.map(key => {
+        const def = STAT_DEFS.find(s => s.key === key);
+        if (!def) return null;
+        const r = def.get(stats, amount, navigate);
+        return <StatCard key={key} label={def.label} value={r.value} variation={r.variation} sublabel={r.sublabel} sparkline={r.sparkline} icon={def.icon} accent={def.accent} onClick={r.onClick} />;
+      })}
+    </div>
+  );
+
+  const activityCard = (
+    <div className="bg-card rounded-2xl border border-border card-shadow p-4 sm:p-5">
+      <div className="flex items-center justify-between mb-3.5">
+        <h2 className="font-semibold text-sm flex items-center gap-1.5"><TrendingUpIcon className="w-4 h-4 text-primary" /> Actividad comercial</h2>
       </div>
-      {statShape === 'circle' ? (
-        // "Por cobrar" (si está elegida) es la única métrica que es
-        // naturalmente un %-de-algo (cobrado vs. total), así que es la
-        // única que se dibuja como anillo grande — el resto va en filas
-        // simples al lado, no forzadas a un anillo que no significaría nada.
-        (() => {
-          const ringKey = statKeys.includes('pending') ? 'pending' : null;
-          const rowKeys = statKeys.filter(k => k !== ringKey);
-          return (
-            <div className="flex flex-col gap-2">
-              {ringKey && (() => {
-                const def = STAT_DEFS.find(s => s.key === ringKey);
-                const r = def.get(stats, amount, navigate);
-                return <StatRing label={def.label} value={r.value} pct={r.pct} collectedAmount={r.collectedAmount} pendingAmount={r.pendingAmount} icon={def.icon} accent={def.accent} onClick={r.onClick} />;
-              })()}
-              {rowKeys.map(key => {
-                const def = STAT_DEFS.find(s => s.key === key);
-                if (!def) return null;
-                const { value, variation: v, sublabel, onClick } = def.get(stats, amount, navigate);
-                return <StatRow key={key} label={def.label} value={value} variation={v} sublabel={sublabel} icon={def.icon} accent={def.accent} onClick={onClick} />;
-              })}
-            </div>
-          );
-        })()
-      ) : (
-        // auto-fit + minmax instead of a fixed grid-cols-3: in the admin/
-        // gerente layout this row sits in the narrow side column (not the
-        // full page width), and a fixed 3-up grid squeezed each card so
-        // tight the label and value truncated mid-word. This wraps to 2 or
-        // 1 per row on its own once there isn't room for 3, at any width.
-        <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(108px,1fr))]">
-          {statKeys.map(key => {
-            const def = STAT_DEFS.find(s => s.key === key);
-            if (!def) return null;
-            const { value, variation: v, sublabel, onClick } = def.get(stats, amount, navigate);
-            return <StatCard key={key} label={def.label} value={value} variation={v} sublabel={sublabel} icon={def.icon} accent={def.accent} onClick={onClick} />;
-          })}
+      <div className="grid grid-cols-2 gap-3.5">
+        <div className="flex items-center gap-2.5">
+          <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#8b5cf61a', color: '#8b5cf6' }}><UserPlus className="w-4 h-4" /></span>
+          <div className="min-w-0"><p className="text-base font-bold leading-none">{variation(stats.newClientsCount, stats.prevNewClientsCount) >= 0 ? '+' : ''}{variation(stats.newClientsCount, stats.prevNewClientsCount).toFixed(1)}%</p><p className="text-[11px] text-muted-foreground truncate">Nuevos clientes</p></div>
         </div>
-      )}
+        <div className="flex items-center gap-2.5">
+          <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#22c55e1a', color: '#22c55e' }}><ShoppingCart className="w-4 h-4" /></span>
+          <div className="min-w-0"><p className="text-base font-bold leading-none">{variation(stats.salesCount, stats.prevSalesCount) >= 0 ? '+' : ''}{variation(stats.salesCount, stats.prevSalesCount).toFixed(1)}%</p><p className="text-[11px] text-muted-foreground truncate">Ventas totales</p></div>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#465BE81a', color: '#465BE8' }}><CheckCircle className="w-4 h-4" /></span>
+          <div className="min-w-0"><p className="text-base font-bold leading-none">{stats.conversionRate.toFixed(0)}%</p><p className="text-[11px] text-muted-foreground truncate">Tasa de conversión</p></div>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#0ea5e91a', color: '#0ea5e9' }}><CalendarCheck2 className="w-4 h-4" /></span>
+          <div className="min-w-0"><p className="text-base font-bold leading-none">{stats.followUpsCount}</p><p className="text-[11px] text-muted-foreground truncate">Seguimientos</p></div>
+        </div>
+      </div>
     </div>
   );
 
@@ -505,21 +447,29 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {stats.staleClients.length > 0 && (
-        <button onClick={() => navigate('/clientes')}
-          className="w-full flex items-center gap-3 bg-warning/10 border border-warning/30 rounded-2xl p-3.5 sm:p-4 mb-4 text-left hover:bg-warning/15 transition-colors">
-          <span className="w-9 h-9 rounded-xl bg-warning/20 text-warning flex items-center justify-center shrink-0">
-            <BellRing className="w-4 h-4" />
-          </span>
-          <p className="text-sm flex-1 min-w-0">
-            <span className="font-semibold">{stats.staleClients.length} cliente{stats.staleClients.length === 1 ? '' : 's'} importante{stats.staleClients.length === 1 ? '' : 's'}</span>{' '}
-            llevan más de {STALE_CONTACT_DAYS} días sin seguimiento
-            {stats.staleClients[0]?.name && (
-              <span className="text-muted-foreground"> — {stats.staleClients.slice(0, 3).map(c => c.name).join(', ')}{stats.staleClients.length > 3 ? '…' : ''}</span>
-            )}
-          </p>
-          <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0" />
-        </button>
+      {/* Se puede cerrar — antes quedaba fijo siempre que hubiera clientes
+          sin seguimiento. Se guarda la "firma" (qué clientes son) de la
+          alerta cerrada: si cambia (otro cliente se suma a la lista),
+          vuelve a aparecer en vez de quedar oculta para siempre. */}
+      {stats.staleClients.length > 0 && staleClientsSignature !== dismissedStaleSignature && (
+        <div className="w-full flex items-center gap-3 bg-warning/10 border border-warning/30 rounded-2xl p-3.5 sm:p-4 mb-4">
+          <button onClick={() => navigate('/clientes')} className="flex items-center gap-3 flex-1 min-w-0 text-left">
+            <span className="w-9 h-9 rounded-xl bg-warning/20 text-warning flex items-center justify-center shrink-0">
+              <BellRing className="w-4 h-4" />
+            </span>
+            <p className="text-sm flex-1 min-w-0">
+              <span className="font-semibold">{stats.staleClients.length} cliente{stats.staleClients.length === 1 ? '' : 's'} importante{stats.staleClients.length === 1 ? '' : 's'}</span>{' '}
+              llevan más de {STALE_CONTACT_DAYS} días sin seguimiento
+              {stats.staleClients[0]?.name && (
+                <span className="text-muted-foreground"> — {stats.staleClients.slice(0, 3).map(c => c.name).join(', ')}{stats.staleClients.length > 3 ? '…' : ''}</span>
+              )}
+            </p>
+            <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0" />
+          </button>
+          <button onClick={dismissStaleAlert} title="Descartar" className="w-7 h-7 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-warning/20 shrink-0">
+            <XIcon className="w-4 h-4" />
+          </button>
+        </div>
       )}
 
       {!isVendedor && dashboardViews.length > 1 && (
@@ -535,9 +485,11 @@ export default function Dashboard() {
             {meetingsCard}
           </div>
 
+          {/* Sin "Ingresos" (facturación de la empresa) — un vendedor no la ve. */}
+          <div className="mb-4">{renderStats(['sales', 'newClients', 'pending'])}</div>
+
           <div className="grid grid-cols-1 lg:grid-cols-3 items-stretch gap-3 mb-4">
             <div className="lg:col-span-2 flex flex-col gap-3">
-              {statsGrid}
               <RecentSalesTable sales={stats.recentSales} formatValue={amount} onRowClick={() => navigate('/ventas')} />
             </div>
             <SalesByEntityChart sales={stats.fSales} currency={currency} />
@@ -545,6 +497,8 @@ export default function Dashboard() {
         </>
       ) : (
         <>
+          <div className="mb-4">{renderStats(['revenue', 'sales', 'newClients', 'pending'])}</div>
+
           <div className="grid grid-cols-1 lg:grid-cols-3 items-stretch gap-3 mb-4">
             <div className="lg:col-span-2 flex flex-col gap-3">
               <IncomeReportCard
@@ -557,14 +511,15 @@ export default function Dashboard() {
                 showChart={showIncomeChart}
                 onToggleChart={toggleIncomeChart}
               />
+            </div>
+            <SalesByEntityChart sales={stats.fSales} currency={currency} />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 items-stretch gap-3 mb-4">
+            <div className="lg:col-span-2 flex flex-col gap-3">
               <RecentSalesTable sales={stats.recentSales} formatValue={amount} onRowClick={() => navigate('/ventas')} />
             </div>
-            <div className="flex flex-col gap-3">
-              {statsGrid}
-              <div className="flex-1">
-                <SalesByEntityChart sales={stats.fSales} currency={currency} />
-              </div>
-            </div>
+            {activityCard}
           </div>
         </>
       )}
@@ -634,14 +589,21 @@ export default function Dashboard() {
         </div>
       )}
 
-      {view === 'seller' && stats.sellerBreakdown.length > 0 && (
+      {view === 'seller' && (
         <div className="bg-card rounded-2xl border border-border card-shadow p-4 sm:p-5 mb-4">
           <h2 className="font-semibold mb-3 text-sm">Ventas por vendedor</h2>
-          <div className="space-y-4">
-            {stats.sellerBreakdown.map(s => (
-              <ProgressBar key={s.name} label={s.name} value={s.revenue} max={stats.sellerBreakdown[0].revenue} formatValue={amount} sublabel={`${s.count} ventas`} />
-            ))}
-          </div>
+          {stats.sellerBreakdown.length > 0 ? (
+            <div className="space-y-4">
+              {stats.sellerBreakdown.map(s => (
+                <ProgressBar key={s.name} label={s.name} value={s.revenue} max={stats.sellerBreakdown[0].revenue} formatValue={amount} sublabel={`${s.count} ventas`} />
+              ))}
+            </div>
+          ) : (
+            // Antes esto no renderizaba nada — clickear "Por vendedor" sin
+            // ventas en el período elegido parecía un filtro roto en vez de
+            // "no hay datos todavía".
+            <p className="text-sm text-muted-foreground py-2">Sin ventas en este período para desglosar por vendedor.</p>
+          )}
         </div>
       )}
 

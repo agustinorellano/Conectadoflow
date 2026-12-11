@@ -1,7 +1,13 @@
 import React, { useState, useMemo } from 'react';
-import { motion } from 'framer-motion';
 import { formatCurrency } from '@/lib/flowUtils';
 import { cn } from '@/lib/utils';
+
+// Donut geometry: a ring built from stacked SVG circle strokes, each
+// dash-arrayed to its own share and offset by the sum of the shares before
+// it — same trick as a single conic-gradient but works in plain SVG and
+// keeps per-segment rounded caps/colors easy to style individually.
+const R = 15.5;
+const CIRC = 2 * Math.PI * R;
 
 const COLORS = ['#465BE8', '#22c55e', '#f59e0b', '#8b5cf6', '#0ea5e9', '#f97316', '#ec4899', '#14b8a6'];
 
@@ -34,11 +40,19 @@ export default function SalesByEntityChart({ sales, currency }) {
       map[entity].revenue += Number(s.total_amount) || 0;
       map[entity].sales++;
     });
-    const sorted = Object.values(map).sort((a, b) => b[metric] - a[metric]).slice(0, 8);
+    const sorted = Object.values(map).sort((a, b) => b[metric] - a[metric]).slice(0, 6);
     const total = sorted.reduce((s, x) => s + x[metric], 0) || 1;
-    const max = sorted[0]?.[metric] || 1;
-    return sorted.map((x, i) => ({ ...x, color: COLORS[i % COLORS.length], share: (x[metric] / total) * 100, barWidth: (x[metric] / max) * 100 }));
+    let cumulative = 0;
+    return sorted.map((x, i) => {
+      const share = (x[metric] / total) * 100;
+      const dashOffset = -((cumulative / 100) * CIRC);
+      cumulative += share;
+      return { ...x, color: COLORS[i % COLORS.length], share, dashOffset };
+    });
   }, [sales, metric]);
+
+  const total = data.reduce((s, x) => s + x[metric], 0);
+  const totalLabel = metric === 'revenue' ? formatCurrency(total, currency) : `${total} ventas`;
 
   return (
     <div className="bg-card rounded-2xl border border-border card-shadow p-5 sm:p-6">
@@ -56,33 +70,31 @@ export default function SalesByEntityChart({ sales, currency }) {
         </div>
       </div>
       {data.length === 0 ? <p className="text-sm text-muted-foreground py-8 text-center">Sin datos de ventas</p> : (
-        <div className="space-y-4">
-          {data.map((d, i) => (
-            <div key={d.name} className="flex items-center gap-3">
-              <span
-                className="shrink-0 w-[72px] h-8 rounded-lg flex items-center justify-center text-[11px] font-bold text-white text-center px-1.5 leading-tight"
-                style={{ background: d.color }}
-                title={d.name}
-              >
-                {badgeLabel(d.name)}
-              </span>
-              <div className="flex-1 h-2 rounded-full bg-secondary/70 overflow-hidden">
-                <motion.div
-                  className="h-full rounded-full"
-                  style={{ background: `linear-gradient(90deg, ${d.color}, ${d.color}33)` }}
-                  initial={{ width: 0 }}
-                  animate={{ width: `${d.barWidth}%` }}
-                  transition={{ duration: 0.6, delay: i * 0.05, ease: 'easeOut' }}
-                />
-              </div>
-              <span className="shrink-0 w-12 text-right text-sm font-bold">{d.share.toFixed(0)}%</span>
+        <div className="flex items-center gap-5">
+          <div className="relative w-[128px] h-[128px] shrink-0">
+            <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
+              <circle cx="18" cy="18" r={R} fill="none" stroke="hsl(var(--border))" strokeWidth="4" />
+              {data.map(d => (
+                <circle key={d.name} cx="18" cy="18" r={R} fill="none" stroke={d.color} strokeWidth="4" strokeLinecap="round"
+                  strokeDasharray={`${Math.max((d.share / 100) * CIRC - 1, 0)} ${CIRC}`} strokeDashoffset={d.dashOffset} />
+              ))}
+            </svg>
+            <div className="absolute inset-[18px] rounded-full bg-card flex flex-col items-center justify-center gap-0.5 px-1">
+              <p className="text-sm font-bold tracking-tight tabular-nums truncate max-w-full" title={totalLabel}>{totalLabel}</p>
+              <p className="text-[10px] text-muted-foreground">Total</p>
             </div>
-          ))}
-          <p className="text-xs text-muted-foreground pt-1">
-            {metric === 'revenue'
-              ? `Total: ${formatCurrency(data.reduce((s, x) => s + x.revenue, 0), currency)}`
-              : `Total: ${data.reduce((s, x) => s + x.sales, 0)} ventas`}
-          </p>
+          </div>
+          <div className="flex-1 min-w-0 flex flex-col gap-2.5">
+            {data.map(d => (
+              <div key={d.name} className="flex items-center justify-between gap-2 text-sm">
+                <span className="flex items-center gap-2 min-w-0" title={d.name}>
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ background: d.color }} />
+                  <span className="truncate">{badgeLabel(d.name)}</span>
+                </span>
+                <span className="font-bold tabular-nums shrink-0">{d.share.toFixed(0)}%</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>
