@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { AlertTriangle, MapPin, MessageCircle, Package, PackageOpen, Truck, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, MapPin, MessageCircle, Package, PackageOpen, Truck, CheckCircle2, Check } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { formatCurrency, DELIVERY_STATUS_STEPS, buildWhatsAppUrl } from '@/lib/flowUtils';
 import { cn } from '@/lib/utils';
@@ -61,28 +61,52 @@ export default function OrderPublicStatus() {
           </div>
         </div>
 
-        {/* Pasos de entrega */}
+        {/* Pasos de entrega — tres filas (ícono de la situación / círculo de
+            progreso con la línea conectora / etiqueta), cada una con el
+            mismo patrón de flex-1 (columna, línea, columna, línea…) para
+            que las tres alineen por columna sin depender de un margen
+            negativo ajustado a mano. */}
         <div className="bg-card rounded-2xl border border-border p-5 sm:p-6 mb-6 overflow-x-auto">
           <p className="text-xs text-muted-foreground mb-4">Pedido {order.number} · {order.client_name}</p>
-          <div className="flex items-center min-w-[480px]">
+
+          <div className="flex items-center min-w-[480px] mb-1.5">
             {DELIVERY_STATUS_STEPS.map((step, i) => {
               const StepIcon = STEP_ICONS[step] || CheckCircle2;
               return (
-                <React.Fragment key={step}>
-                  <div className="flex flex-col items-center gap-2 flex-1">
-                    <span className={cn('w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors',
-                      i > stepIndex && 'bg-secondary text-muted-foreground border border-border')}
-                      style={i <= stepIndex ? { background: accent, color: '#fff' } : undefined}>
-                      <StepIcon className="w-4 h-4" />
-                    </span>
-                    <p className={cn('text-xs font-medium text-center', i <= stepIndex ? 'text-foreground' : 'text-muted-foreground')}>{step}</p>
+                <React.Fragment key={`${step}-icon`}>
+                  <div className="flex-1 flex justify-center">
+                    <StepIcon className="w-5 h-5" style={{ color: i <= stepIndex ? accent : 'hsl(var(--muted-foreground))' }} />
                   </div>
-                  {i < DELIVERY_STATUS_STEPS.length - 1 && (
-                    <div className={cn('h-0.5 flex-1 -mt-5', i >= stepIndex && 'bg-border')} style={i < stepIndex ? { background: accent } : undefined} />
-                  )}
+                  {i < DELIVERY_STATUS_STEPS.length - 1 && <div className="flex-1" />}
                 </React.Fragment>
               );
             })}
+          </div>
+
+          <div className="flex items-center min-w-[480px]">
+            {DELIVERY_STATUS_STEPS.map((step, i) => (
+              <React.Fragment key={`${step}-circle`}>
+                <div className="flex-1 flex justify-center">
+                  <span className={cn('w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-colors',
+                    i > stepIndex && 'bg-secondary text-muted-foreground border border-border')}
+                    style={i <= stepIndex ? { background: accent, color: '#fff' } : undefined}>
+                    {i < stepIndex ? <Check className="w-4 h-4" /> : i + 1}
+                  </span>
+                </div>
+                {i < DELIVERY_STATUS_STEPS.length - 1 && (
+                  <div className={cn('h-0.5 flex-1', i >= stepIndex && 'bg-border')} style={i < stepIndex ? { background: accent } : undefined} />
+                )}
+              </React.Fragment>
+            ))}
+          </div>
+
+          <div className="flex items-start min-w-[480px] mt-2">
+            {DELIVERY_STATUS_STEPS.map((step, i) => (
+              <React.Fragment key={`${step}-label`}>
+                <p className={cn('flex-1 text-xs font-medium text-center', i <= stepIndex ? 'text-foreground' : 'text-muted-foreground')}>{step}</p>
+                {i < DELIVERY_STATUS_STEPS.length - 1 && <div className="flex-1" />}
+              </React.Fragment>
+            ))}
           </div>
         </div>
 
