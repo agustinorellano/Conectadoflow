@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { AlertTriangle, MapPin, MessageCircle, Package, PackageOpen, Truck, CheckCircle2, Check } from 'lucide-react';
+import { AlertTriangle, MapPin, MessageCircle, ShoppingBag, Wrench, Navigation, PartyPopper, Check } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { formatCurrency, DELIVERY_STATUS_STEPS, buildWhatsAppUrl } from '@/lib/flowUtils';
 import { cn } from '@/lib/utils';
 
 // Un ícono propio por cada paso — no un check genérico — así se entiende de
 // un vistazo en qué situación concreta está el pedido, no solo "listo o no".
-const STEP_ICONS = { 'Pedido recibido': Package, 'Preparando': PackageOpen, 'En camino': Truck, 'Entregado': CheckCircle2 };
+const STEP_ICONS = { 'Pedido recibido': ShoppingBag, 'Preparando': Wrench, 'En camino': Navigation, 'Entregado': PartyPopper };
 
 // Página pública (sin login) — lo que ve el cliente al abrir el link de
 // seguimiento de su pedido. Solo lectura: pasos de entrega, items, totales
@@ -71,7 +71,7 @@ export default function OrderPublicStatus() {
 
           <div className="flex items-center min-w-[480px] mb-1.5">
             {DELIVERY_STATUS_STEPS.map((step, i) => {
-              const StepIcon = STEP_ICONS[step] || CheckCircle2;
+              const StepIcon = STEP_ICONS[step] || ShoppingBag;
               return (
                 <React.Fragment key={`${step}-icon`}>
                   <div className="flex-1 flex justify-center">
