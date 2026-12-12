@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Check, AlertTriangle, MapPin, MessageCircle } from 'lucide-react';
+import { AlertTriangle, MapPin, MessageCircle, Package, PackageOpen, Truck, CheckCircle2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { formatCurrency, DELIVERY_STATUS_STEPS, buildWhatsAppUrl } from '@/lib/flowUtils';
 import { cn } from '@/lib/utils';
+
+// Un ícono propio por cada paso — no un check genérico — así se entiende de
+// un vistazo en qué situación concreta está el pedido, no solo "listo o no".
+const STEP_ICONS = { 'Pedido recibido': Package, 'Preparando': PackageOpen, 'En camino': Truck, 'Entregado': CheckCircle2 };
 
 // Página pública (sin login) — lo que ve el cliente al abrir el link de
 // seguimiento de su pedido. Solo lectura: pasos de entrega, items, totales
@@ -61,21 +65,24 @@ export default function OrderPublicStatus() {
         <div className="bg-card rounded-2xl border border-border p-5 sm:p-6 mb-6 overflow-x-auto">
           <p className="text-xs text-muted-foreground mb-4">Pedido {order.number} · {order.client_name}</p>
           <div className="flex items-center min-w-[480px]">
-            {DELIVERY_STATUS_STEPS.map((step, i) => (
-              <React.Fragment key={step}>
-                <div className="flex flex-col items-center gap-2 flex-1">
-                  <span className={cn('w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-colors',
-                    i > stepIndex && 'bg-secondary text-muted-foreground border border-border')}
-                    style={i <= stepIndex ? { background: accent, color: '#fff' } : undefined}>
-                    {i < stepIndex ? <Check className="w-4 h-4" /> : i + 1}
-                  </span>
-                  <p className={cn('text-xs font-medium text-center', i <= stepIndex ? 'text-foreground' : 'text-muted-foreground')}>{step}</p>
-                </div>
-                {i < DELIVERY_STATUS_STEPS.length - 1 && (
-                  <div className={cn('h-0.5 flex-1 -mt-5', i >= stepIndex && 'bg-border')} style={i < stepIndex ? { background: accent } : undefined} />
-                )}
-              </React.Fragment>
-            ))}
+            {DELIVERY_STATUS_STEPS.map((step, i) => {
+              const StepIcon = STEP_ICONS[step] || CheckCircle2;
+              return (
+                <React.Fragment key={step}>
+                  <div className="flex flex-col items-center gap-2 flex-1">
+                    <span className={cn('w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors',
+                      i > stepIndex && 'bg-secondary text-muted-foreground border border-border')}
+                      style={i <= stepIndex ? { background: accent, color: '#fff' } : undefined}>
+                      <StepIcon className="w-4 h-4" />
+                    </span>
+                    <p className={cn('text-xs font-medium text-center', i <= stepIndex ? 'text-foreground' : 'text-muted-foreground')}>{step}</p>
+                  </div>
+                  {i < DELIVERY_STATUS_STEPS.length - 1 && (
+                    <div className={cn('h-0.5 flex-1 -mt-5', i >= stepIndex && 'bg-border')} style={i < stepIndex ? { background: accent } : undefined} />
+                  )}
+                </React.Fragment>
+              );
+            })}
           </div>
         </div>
 
