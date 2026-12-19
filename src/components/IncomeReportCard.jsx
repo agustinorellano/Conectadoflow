@@ -11,7 +11,10 @@ const BASE_FLAGS = { ARS: 'ar', USD: 'us', EUR: 'eu' };
 
 const CONVERTIBLE_CURRENCIES = [
   { key: 'USD', label: 'USD', flag: 'us' },
-  { key: 'USD_BLUE', label: 'USD blue', flag: 'us' },
+  // Sin bandera acá a propósito: "USD" y "USD blue" son dos cotizaciones
+  // distintas pero ambas son dólares, así que mostrar la misma banderita
+  // de EE.UU. en las dos quedaba repetido — una sola alcanza.
+  { key: 'USD_BLUE', label: 'USD blue', flag: null },
   { key: 'BRL', label: 'BRL', flag: 'br' },
 ];
 
