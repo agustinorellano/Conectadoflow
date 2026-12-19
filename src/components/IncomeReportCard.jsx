@@ -9,12 +9,11 @@ import { cn } from '@/lib/utils';
 const FLAG_CDN = 'https://cdn.jsdelivr.net/gh/HatScripts/circle-flags@gh-pages/flags';
 const BASE_FLAGS = { ARS: 'ar', USD: 'us', EUR: 'eu' };
 
+// Una sola pill de "USD" — qué cotización usa (oficial o blue) se elige
+// una vez en Configuración > Moneda, no acá: antes había dos pills
+// (USD/USD blue) con la misma bandera repetida en cada vista.
 const CONVERTIBLE_CURRENCIES = [
   { key: 'USD', label: 'USD', flag: 'us' },
-  // Sin bandera acá a propósito: "USD" y "USD blue" son dos cotizaciones
-  // distintas pero ambas son dólares, así que mostrar la misma banderita
-  // de EE.UU. en las dos quedaba repetido — una sola alcanza.
-  { key: 'USD_BLUE', label: 'USD blue', flag: null },
   { key: 'BRL', label: 'BRL', flag: 'br' },
 ];
 
@@ -49,7 +48,7 @@ function ChartTooltip({ active, payload, label, formatValue }) {
 // is controlled by the parent (Dashboard) so every other widget on the
 // page — Ventas, Leads, Mejor vendedor, Funnel — shares the exact same
 // window instead of each one quietly meaning something different.
-export default function IncomeReportCard({ sales, baseCurrency = 'ARS', hidden, onToggleHidden, period: chartPeriod, onPeriodChange, showChart = true, onToggleChart }) {
+export default function IncomeReportCard({ sales, baseCurrency = 'ARS', usdQuote = 'oficial', hidden, onToggleHidden, period: chartPeriod, onPeriodChange, showChart = true, onToggleChart }) {
   const [rates, setRates] = useState(null);
   const [error, setError] = useState(false);
   const [selectedCurrency, setSelectedCurrency] = useState('BASE');
@@ -98,12 +97,14 @@ export default function IncomeReportCard({ sales, baseCurrency = 'ARS', hidden, 
     const prefix = selectedCurrency === 'BRL' ? 'R$' : 'US$';
     if (!rates || !total) return { prefix, value: null, scale: 1 };
     let value = null;
-    if (selectedCurrency === 'USD' && rates.arsPerUsdOficial) value = total / rates.arsPerUsdOficial;
-    else if (selectedCurrency === 'USD_BLUE' && rates.arsPerUsdBlue) value = total / rates.arsPerUsdBlue;
+    // Qué cotización de USD (oficial o blue) corresponde a la pill "USD"
+    // la decide la organización una vez en Configuración, no cada vista.
+    const usdRate = usdQuote === 'blue' ? rates.arsPerUsdBlue : rates.arsPerUsdOficial;
+    if (selectedCurrency === 'USD' && usdRate) value = total / usdRate;
     else if (selectedCurrency === 'BRL' && rates.arsPerUsdOficial && rates.brlPerUsd) value = (total / rates.arsPerUsdOficial) * rates.brlPerUsd;
     if (value == null) return { prefix, value: null, scale: 1 };
     return { prefix, value, scale: value / total };
-  }, [selectedCurrency, total, rates, baseSymbol]);
+  }, [selectedCurrency, total, rates, baseSymbol, usdQuote]);
 
   const chartData = series.map((p, i) => ({
     ...p,

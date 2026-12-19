@@ -528,6 +528,7 @@ export default function Dashboard() {
               <IncomeReportCard
                 sales={stats.fSales}
                 baseCurrency={currency}
+                usdQuote={config?.usd_quote || 'oficial'}
                 hidden={hideAmounts}
                 onToggleHidden={() => setHideAmounts(!hideAmounts)}
                 period={period}
